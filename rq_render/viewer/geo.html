@@ -1,0 +1,2536 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>RQ GeoGuesser</title>
+<!-- Дизайн — холст «RQ GeoGuesser»: токены --rq-* ниже.
+     Шрифты Cormorant (заголовки, названия локаций) и Manrope (всё остальное) лежат локально в vendor/fonts.
+     Web Awesome здесь не используется: все контролы свои, по макету (vendor/webawesome остаётся для других страниц). -->
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<style>
+  :root {
+    --rq-bg: #F2F7FC; --rq-surface: rgba(255, 255, 255, .86); --rq-surface-2: #F3F7FC; --rq-track: #EBF1F8;
+    --rq-border: #D5DEEA; --rq-line: #E1E8F1; --rq-map-bg: #EEF2E2;
+    --rq-text: #14243A; --rq-text-2: #4A5B72; --rq-text-3: #5F6F85; --rq-text-off: #6B7B91; --rq-ink: #33445C;
+    --rq-accent: #1A66D6; --rq-accent-hover: #1557BA; --rq-accent-soft: #E6F0FD; --rq-accent-ink: #0F4FAE;
+    --rq-success: #17784B; --rq-success-soft: #E3F4EA; --rq-warning: #A85A00; --rq-warning-soft: #FDF2E2;
+    --rq-danger: #C8372D; --rq-danger-soft: #FBE9E7; --rq-danger-ink: #8E2A22;
+    --rq-opp: #C2570C; --rq-opp-soft: #FDF0E4; --rq-opp-ink: #8A3F06;   /* соперник в дуэли (макет «Онлайн») */
+    --sh-sm: 0 1px 2px rgba(16, 40, 80, .12), 0 0 0 1px rgba(16, 40, 80, .06);
+    --sh-md: 0 8px 24px rgba(16, 40, 80, .16), 0 0 0 1px rgba(16, 40, 80, .06);
+    --sh-lg: 0 24px 64px rgba(16, 40, 80, .18), 0 0 0 1px rgba(16, 40, 80, .06);
+    --sh-xl: 0 32px 96px rgba(16, 40, 80, .32), 0 0 0 1px rgba(16, 40, 80, .06);
+    --font: Manrope, 'Segoe UI', system-ui, sans-serif; --font-d: Cormorant, Georgia, serif;
+    --m: 24px;
+  }
+  html, body { height: 100%; margin: 0; overflow: hidden; background: var(--rq-bg); font-family: var(--font); color: var(--rq-text); }
+  [hidden] { display: none !important; }
+  button { font-family: inherit; }
+  :focus-visible { outline: 3px solid var(--rq-accent); outline-offset: 2px; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+  kbd { font: 600 12px/1 var(--font); padding: 4px 6px; border-radius: 4px; background: var(--rq-surface-2); border: 1px solid var(--rq-border); color: var(--rq-ink); }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .dname { font-family: var(--font-d); font-weight: 700; font-size: 22px; line-height: 1; }
+  .lv { font-size: 13px; color: var(--rq-text-2); white-space: nowrap; }
+  .acc { color: var(--rq-accent); flex-shrink: 0; }
+
+  /* плашки поверх 3D-вида: белый 86 % + размытие; без backdrop-filter — почти непрозрачный белый */
+  .glass { background: var(--rq-surface); backdrop-filter: blur(16px) saturate(1.4); border: 1px solid rgba(255, 255, 255, .9); box-shadow: var(--sh-md); box-sizing: border-box; }
+  @supports not (backdrop-filter: blur(1px)) { .glass { background: rgba(255, 255, 255, .94); } }
+
+  /* кнопки */
+  .btn { height: 48px; border: 0; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 12px;
+    padding: 0 16px 0 24px; font: 700 16px/1 var(--font); cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn-primary { background: var(--rq-accent); color: #fff; box-shadow: 0 8px 20px rgba(26, 102, 214, .32); }
+  .btn-primary:hover:not(:disabled) { background: var(--rq-accent-hover); }
+  .btn-primary:active:not(:disabled) { box-shadow: 0 4px 10px rgba(26, 102, 214, .28); }
+  .btn-primary kbd { color: inherit; background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .45); padding: 4px 8px; }
+  .btn-primary:disabled { background: #DCE4EE; color: var(--rq-text-3); box-shadow: none; cursor: not-allowed; }
+  .btn-primary:disabled kbd { background: transparent; border-color: #C5D0DE; }
+  .btn-l { height: 56px; padding: 0 24px 0 32px; font-size: 18px; gap: 16px; }
+  .btn-sec { background: #fff; border: 1px solid var(--rq-border); color: var(--rq-text); font: 600 15px/1 var(--font); padding: 0 16px; }
+  .btn-sec:hover { background: var(--rq-surface-2); }
+  .btn-sec.sm { height: 32px; padding: 0 12px; gap: 8px; font-size: 14px; }
+  .icon-btn { width: 32px; height: 32px; border-radius: 8px; border: 0; background: transparent; color: var(--rq-text-2); display: grid; place-items: center; cursor: pointer; flex-shrink: 0; }
+  .icon-btn:hover { background: var(--rq-track); color: var(--rq-text); }
+  .icon-btn[aria-pressed=true] { background: var(--rq-accent-soft); color: var(--rq-accent); }
+  .link { border: 0; background: transparent; padding: 4px 0; font: 600 13px/1 var(--font); color: var(--rq-accent); cursor: pointer; white-space: nowrap; }
+
+  /* сегменты: раунды (радио), уровни сложности (чекбоксы), вкладки карты */
+  .seg { display: flex; gap: 4px; padding: 4px; background: var(--rq-track); border-radius: 8px; }
+  .seg > button { flex: 1; height: 40px; border: 0; border-radius: 4px; display: flex; align-items: center; justify-content: center; gap: 8px;
+    background: transparent; color: var(--rq-text-2); font: 600 14px/1 var(--font); cursor: pointer; }
+  .seg > button:hover:not(:disabled) { color: var(--rq-text); }
+  .seg > button[aria-checked=true] { background: #fff; color: var(--rq-text); box-shadow: var(--sh-sm); }
+  .seg > button:disabled { color: #8A97A8; cursor: not-allowed; }
+  .seg .cnt { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #DFE7F1; color: var(--rq-text-2); font-variant-numeric: tabular-nums; }
+  .seg [aria-checked=true] .cnt { background: var(--rq-accent-soft); color: var(--rq-accent); }
+  .seg :disabled .cnt { background: #E3E9F1; color: #8A97A8; }
+  .seg .ck { display: none; color: var(--rq-accent); }
+  .seg [aria-checked=true] .ck { display: block; }
+  .seg.tabs > button { flex: none; height: 32px; padding: 0 12px; }
+
+  .bar { height: 8px; border-radius: 999px; background: #E3EAF3; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; border-radius: 999px; background: var(--q, var(--rq-accent)); }
+  .q-ok { --q: var(--rq-success); --q-soft: var(--rq-success-soft); }
+  .q-warn { --q: var(--rq-warning); --q-soft: var(--rq-warning-soft); }
+  .q-bad { --q: var(--rq-danger); --q-soft: var(--rq-danger-soft); }
+
+  /* ---------- экраны ---------- */
+  .screen { position: fixed; inset: 0; z-index: 10; overflow: auto; }
+  .bgmap { position: fixed; inset: -24px; background: var(--rq-bg) url(worldmap/A00_2.png) center / cover no-repeat; filter: blur(10px) saturate(.7); }
+  .bgveil { position: fixed; inset: 0; background: rgba(240, 246, 253, .72); }
+  .card { background: rgba(255, 255, 255, .92); backdrop-filter: blur(20px) saturate(1.4); border: 1px solid rgba(255, 255, 255, .95);
+    border-radius: 16px; box-shadow: var(--sh-lg); box-sizing: border-box; }
+  .kicker { font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--rq-accent); }
+  .h1 { margin: 0; font-family: var(--font-d); font-weight: 600; font-size: 44px; line-height: 1.05; }
+  .h2 { margin: 0; font-family: var(--font-d); font-weight: 600; font-size: 32px; line-height: 1.1; }
+  .p { margin: 0; font-size: 16px; line-height: 1.5; color: var(--rq-text-2); }
+
+  /* старт */
+  .start-grid { position: relative; min-height: 100%; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) 680px;
+    column-gap: 96px; align-items: center; padding: 48px 160px 72px; max-width: 1920px; margin: 0 auto; }
+  .intro { display: flex; flex-direction: column; gap: 24px; max-width: 680px; }
+  .logo { margin: 0; white-space: nowrap; font-family: var(--font-d); font-weight: 600; font-size: 104px; line-height: .95; letter-spacing: -.01em; }
+  .lead { margin: 0; font-size: 22px; line-height: 1.5; color: var(--rq-ink); text-wrap: pretty; }
+  .settings { padding: 32px; display: flex; flex-direction: column; gap: 20px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .lbl { font-size: 16px; font-weight: 600; }
+  .rule { height: 1px; background: var(--rq-line); }
+  .group { display: flex; flex-direction: column; gap: 16px; }
+  .swrow { display: flex; align-items: flex-start; gap: 16px; }
+  .swt { display: flex; flex-direction: column; gap: 4px; }
+  .swt .lbl { cursor: pointer; }
+  .desc { font-size: 14px; line-height: 1.45; color: var(--rq-text-2); }
+  .switch { width: 44px; height: 24px; margin-top: 2px; border-radius: 999px; border: 0; padding: 2px; flex-shrink: 0; cursor: pointer; display: flex; background: #B9C6D6; transition: background .15s; }
+  .switch::after { content: ''; width: 20px; height: 20px; border-radius: 999px; background: #fff; box-shadow: 0 1px 3px rgba(16, 40, 80, .3); transition: transform .15s; }
+  .switch[aria-checked=true] { background: var(--rq-accent); }
+  .switch[aria-checked=true]::after { transform: translateX(20px); }
+  .keys { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 14px; color: var(--rq-text-2); }
+  .keys span { margin: 0 4px; }
+  .dhead { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+  .note { font-size: 13px; color: var(--rq-text-2); }
+  .axis { display: flex; flex-direction: column; gap: 8px; }
+  .axt { display: flex; align-items: center; gap: 8px; position: relative; }
+  .axl { font-size: 14px; font-weight: 600; }
+  .axl.off { color: var(--rq-text-off); }
+  .info { width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--rq-text-3); cursor: help; display: grid; place-items: center; }
+  .tip { display: none; position: absolute; left: 0; top: 32px; z-index: 5; width: 320px; background: var(--rq-text); color: #fff; font-size: 13px; line-height: 1.45;
+    padding: 8px 12px; border-radius: 8px; box-shadow: 0 8px 24px rgba(16, 40, 80, .24); }
+  .info:hover + .tip, .info:focus-visible + .tip { display: block; }
+  .axwarn { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--rq-warning); }
+  /* уровни сложности — карточки-чекбоксы: галочка, название, пояснение, сколько локаций подходит */
+  .lvgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .lvc { height: 56px; padding: 0 12px; border-radius: 8px; display: flex; align-items: center; gap: 10px; text-align: left; border: 1px solid var(--rq-border); background: #fff; color: var(--rq-text); cursor: pointer; min-width: 0; }
+  .lvc:hover:not(:disabled) { border-color: #B9C8DA; }
+  .lvc .box { width: 18px; height: 18px; flex-shrink: 0; box-sizing: border-box; border-radius: 4px; display: grid; place-items: center; border: 1.5px solid #9AA9BC; background: #fff; color: #fff; }
+  .lvc .box svg { opacity: 0; }
+  .lvc .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .lvc .tx b { font-size: 14px; font-weight: 700; line-height: 1.2; }
+  .lvc .tx span { font-size: 12px; font-weight: 500; line-height: 1.2; color: var(--rq-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lvc .cnt { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; font-variant-numeric: tabular-nums; background: #E8EEF5; color: var(--rq-text-2); }
+  .lvc[aria-checked=true] { border-color: var(--rq-accent); background: #EEF5FE; }
+  .lvc[aria-checked=true] .box { border-color: var(--rq-accent); background: var(--rq-accent); }
+  .lvc[aria-checked=true] .box svg { opacity: 1; }
+  .lvc[aria-checked=true] .cnt { background: #D6E6FC; color: var(--rq-accent-ink); }
+  .lvc:disabled { border-color: var(--rq-line); background: #F6F8FB; color: #8A97A8; cursor: not-allowed; }
+  .lvc:disabled .tx span { color: #8A97A8; }
+  .lvc:disabled .box { border-color: #C5D0DE; background: #EEF1F5; }
+  .lvc:disabled .cnt { background: #E3E9F1; color: #8A97A8; }
+  .lockn { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.45; color: var(--rq-text-2); background: var(--rq-surface-2); border-radius: 8px; padding: 8px 12px; }
+  .lockn span { flex: 1; }
+  .alert { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 8px; background: var(--rq-danger-soft); color: var(--rq-danger-ink); font-size: 14px; line-height: 1.45; }
+  .alert > span { flex: 1; }
+  .btn-alert { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #E3B4AE; background: #fff; color: var(--rq-danger-ink); font: 600 13px/1 var(--font); cursor: pointer; white-space: nowrap; }
+  .sfoot { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-top: 24px; border-top: 1px solid var(--rq-line); }
+  .sum { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .sumt { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; color: var(--rq-success); }
+  .sumt.bad { color: var(--rq-danger); }
+  .rec { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--rq-text-2); }
+  .disc { position: absolute; left: 160px; bottom: 28px; font-size: 13px; color: var(--rq-text-2); }
+  .disc a { color: var(--rq-accent); } .disc a:hover { color: var(--rq-accent-hover); }
+  @media (max-width: 1600px) {
+    .start-grid { padding: 32px 64px 64px; column-gap: 56px; grid-template-columns: minmax(0, 1fr) 600px; }
+    .logo { font-size: 80px; } .lead { font-size: 19px; } .disc { left: 64px; }
+  }
+  @media (max-height: 900px) { .settings { padding: 24px; gap: 16px; } .sfoot { padding-top: 16px; } }
+  @media (max-width: 1100px) {
+    .start-grid { grid-template-columns: minmax(0, 640px); justify-content: center; row-gap: 32px; padding: 32px 16px 64px; }
+    .logo { font-size: 64px; } .disc { left: 16px; right: 16px; }
+  }
+
+  /* загрузка */
+  #loading { background: var(--rq-bg); }
+  #loading .bgmap { filter: grayscale(.4) blur(1px); opacity: .16; }
+  .lcard { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 560px; max-width: calc(100% - 32px); padding: 40px;
+    display: flex; flex-direction: column; align-items: center; gap: 24px; text-align: center; box-shadow: 0 24px 64px rgba(16, 40, 80, .16), 0 0 0 1px rgba(16, 40, 80, .06); }
+  #ldBusy, #ldErr { display: contents; }
+  .lt { display: flex; flex-direction: column; gap: 8px; }
+  .tipbox { width: 100%; box-sizing: border-box; padding: 16px 20px; border-radius: 12px; background: var(--rq-surface-2); display: flex; gap: 12px; text-align: left; }
+  .tipbox svg { flex-shrink: 0; margin-top: 2px; }
+  .tipbox b { display: block; font-size: 13px; margin-bottom: 4px; }
+  .tipbox span { font-size: 15px; line-height: 1.5; color: var(--rq-ink); }
+  .errico { width: 64px; height: 64px; border-radius: 999px; background: var(--rq-danger-soft); color: var(--rq-danger); display: grid; place-items: center; }
+  .errmsg { font-size: 13px; color: var(--rq-text-3); word-break: break-word; }
+  .cd { width: 100%; display: flex; flex-direction: column; gap: 8px; text-align: left; font-size: 13px; color: var(--rq-text-2); }
+  .cd .bar { height: 6px; }
+  .lbtns { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 8px; }
+  .esc { position: absolute; left: 50%; bottom: 32px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--rq-text-2); }
+
+  /* итоги */
+  #final { display: grid; place-items: center; padding: 24px; box-sizing: border-box; }
+  .fcard { width: 880px; max-width: 100%; max-height: calc(100vh - 48px); padding: 40px; display: flex; flex-direction: column; gap: 32px; background: #fff; box-shadow: var(--sh-xl); }
+  .fhead { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
+  .fhead > div:first-child { display: flex; flex-direction: column; gap: 8px; }
+  .tot { display: flex; align-items: baseline; gap: 12px; }
+  .huge { font-size: 80px; line-height: 1; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .tot .of { font-size: 24px; font-weight: 600; color: var(--rq-text-2); }
+  .frec { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; padding-bottom: 8px; text-align: right; }
+  .rbadge { height: 36px; padding: 0 14px; border-radius: 999px; background: var(--rq-success-soft); color: var(--rq-success); display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 800; }
+  .small { font-size: 14px; color: var(--rq-text-2); }
+  .bar.lg { height: 12px; flex-shrink: 0; }
+  .tw { min-height: 0; overflow: auto; }
+  #finTab { width: 100%; border-collapse: collapse; font-size: 15px; }
+  #finTab th { text-align: left; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--rq-text-3); padding: 0 8px 12px; position: sticky; top: 0; background: #fff; }
+  #finTab td { padding: 14px 8px; border-top: 1px solid #E8EEF5; }
+  #finTab :is(th, td):first-child { padding-left: 0; width: 40px; }
+  #finTab :is(th, td):last-child { padding-right: 0; width: 240px; text-align: right; }
+  #finTab .num { color: var(--rq-text-3); font-variant-numeric: tabular-nums; }
+  #finTab .ln { font-weight: 700; }
+  #finTab .wrong { font-size: 13px; color: var(--rq-danger-ink); }
+  #finTab .miss { color: var(--rq-ink); font-variant-numeric: tabular-nums; }
+  .pts { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+  .pts .bar { width: 120px; height: 6px; }
+  .pts span { min-width: 64px; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--q); }
+  .ffoot { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-top: 24px; border-top: 1px solid var(--rq-line); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips span { height: 28px; padding: 0 10px; border-radius: 999px; background: #EEF3F9; display: flex; align-items: center; font-size: 13px; font-weight: 600; color: var(--rq-ink); }
+  .btns { display: flex; gap: 12px; flex-shrink: 0; }
+  @media (max-height: 900px) { .fcard { padding: 28px; gap: 20px; } .huge { font-size: 64px; } }
+
+  /* ---------- игровой HUD ---------- */
+  #veil { position: fixed; inset: 0; z-index: 4; background: rgba(232, 240, 250, .42); backdrop-filter: blur(6px); }
+  #bar { position: fixed; z-index: 11; left: var(--m); top: var(--m); height: 56px; display: flex; align-items: stretch; border-radius: 12px; }
+  .st { padding: 0 20px; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+  .cap { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--rq-text-2); }
+  .st b { font-size: 18px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .st .of { color: var(--rq-text-3); font-weight: 600; }
+  .sep { width: 1px; margin: 12px 0; background: #DCE4EE; }
+  .where { padding: 0 20px 0 16px; display: flex; align-items: center; gap: 12px; }
+  .where .dname { font-size: 24px; }
+  .wt { display: flex; flex-direction: column; gap: 2px; }
+  .sub { font-size: 12px; color: var(--rq-text-2); }
+  .wq { font-size: 14px; font-weight: 700; line-height: 1.1; }
+  .q-ring { width: 32px; height: 32px; box-sizing: border-box; border-radius: 999px; border: 1.5px dashed var(--rq-accent); display: grid; place-items: center;
+    font-family: var(--font-d); font-size: 22px; font-weight: 700; color: var(--rq-accent); background: #F0F6FE; }
+  #bar.loading .where, #bar.loading .sep2 { display: none; }
+  .hudbtn { position: fixed; z-index: 7; width: 48px; height: 48px; border-radius: 12px; color: var(--rq-ink); display: grid; place-items: center; cursor: pointer; }
+  .hudbtn:hover { background: #fff; }
+  #exit { right: var(--m); top: var(--m); }
+  #hintShow { left: var(--m); bottom: var(--m); width: 44px; height: 44px; }
+  #back { position: fixed; z-index: 7; left: var(--m); top: calc(var(--m) + 56px + 12px); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 12px;
+    font-size: 13px; line-height: 1.35; color: #7A4300; background: var(--rq-warning-soft); border: 1px solid #F0CF9C; box-shadow: var(--sh-md); max-width: 420px; animation: backIn .25s ease; }
+  #back[hidden] { display: none; }
+  #back b { font-weight: 700; }
+  #back .btn { height: 32px; padding: 0 12px; white-space: nowrap; }
+  #back kbd { margin-left: 6px; }
+  @keyframes backIn { from { opacity: 0; transform: translateY(-6px); } }
+  #hint { position: fixed; z-index: 5; left: var(--m); bottom: var(--m); height: 44px; padding: 0 4px 0 16px; display: flex; align-items: center; gap: 16px;
+    border-radius: 12px; font-size: 13px; color: var(--rq-ink); white-space: nowrap; }
+  #hint > span { display: flex; align-items: center; gap: 6px; }
+  #hint kbd { font-size: 11px; padding: 3px 5px; }
+
+  /* ---------- панель карты: свёрнута в углу, при наведении разворачивается; результат — по центру ---------- */
+  #panel { position: fixed; z-index: 6; right: var(--m); bottom: var(--m); width: calc(var(--mw) + 16px); padding: 8px; border-radius: 16px;
+    display: flex; flex-direction: column; gap: 8px; box-shadow: 0 8px 24px rgba(16, 40, 80, .18), 0 0 0 1px rgba(16, 40, 80, .06); transition: width .18s ease; }
+  #panel[data-mode=result] { right: auto; bottom: auto; left: 50%; top: calc(50% + var(--m) / 2); transform: translate(-50%, -50%); box-shadow: var(--sh-xl); transition: none; }
+  #panel[data-mode=result] #mapwrap { transition: none; }
+  #phead { height: 40px; display: flex; align-items: center; gap: 8px; padding-left: 8px; }
+  .hn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+  .hn .dname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #hTabs { margin-right: auto; }
+  .sel { height: 32px; min-width: 0; padding: 0 8px 0 12px; border-radius: 8px; border: 1px solid var(--rq-border); background: #fff; display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--rq-text); }
+  .sel .dname { font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sel[aria-expanded=true] { border-color: var(--rq-accent); box-shadow: 0 0 0 3px rgba(26, 102, 214, .22); }
+  #mapwrap { position: relative; width: var(--mw); height: var(--mh); border-radius: 8px; overflow: hidden; background: var(--rq-map-bg);
+    box-shadow: inset 0 0 0 1px rgba(20, 36, 58, .1); transition: width .18s ease, height .18s ease; }
+  #map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none;
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 40 40'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cg stroke='%23fff' stroke-width='5'%3E%3Ccircle cx='20' cy='20' r='9'/%3E%3Cpath d='M20 3v8M20 29v8M3 20h8M29 20h8'/%3E%3C/g%3E%3Cg stroke='%2314243A' stroke-width='2'%3E%3Ccircle cx='20' cy='20' r='9'/%3E%3Cpath d='M20 3v8M20 29v8M3 20h8M29 20h8'/%3E%3C/g%3E%3C/g%3E%3Ccircle cx='20' cy='20' r='2' fill='%2314243A'/%3E%3C/svg%3E") 16 16, crosshair; }
+  #map.drag { cursor: grabbing; }
+  #panel[data-mode=result] #map { cursor: grab; }
+  #panel[data-mode=result] #map.drag { cursor: grabbing; }
+  #world { position: absolute; inset: 0; background: var(--rq-map-bg); }
+  #panel.menu #mapwrap::after { content: ''; position: absolute; inset: 0; background: rgba(20, 36, 58, .18); }
+  .tag { height: 28px; padding: 0 10px; border-radius: 8px; background: rgba(255, 255, 255, .92); display: flex; align-items: center; gap: 6px;
+    font-size: 12px; font-weight: 600; color: var(--rq-ink); box-shadow: var(--sh-sm); white-space: nowrap; }
+  #chip { position: absolute; left: 12px; top: 12px; font-size: 13px; color: var(--rq-text); }
+  #worldUi { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; pointer-events: none; }
+  #worldUi > * { pointer-events: auto; }
+  .dimsw { width: 12px; height: 12px; border-radius: 3px; background: rgba(20, 36, 58, .6); }
+  .zoom { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; border-radius: 8px; overflow: hidden; background: rgba(255, 255, 255, .94); box-shadow: var(--sh-sm); }
+  .zoom button { width: 36px; height: 36px; border: 0; background: transparent; color: var(--rq-text); display: grid; place-items: center; cursor: pointer; }
+  .zoom button:hover { background: var(--rq-surface-2); }
+  .zoom hr { margin: 0; border: 0; height: 1px; background: var(--rq-line); }
+  .scale { position: absolute; left: 12px; bottom: 12px; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 4px; background: rgba(255, 255, 255, .86);
+    font-size: 12px; font-weight: 600; color: var(--rq-ink); pointer-events: none; }
+  #scaleBar { display: block; height: 6px; border: 2px solid var(--rq-ink); border-top: 0; box-sizing: border-box; }
+  .dist { position: absolute; transform: translate(12px, -50%); height: 28px; padding: 0 10px; border-radius: 999px; background: var(--rq-text); color: #fff;
+    font-size: 13px; font-weight: 700; display: flex; align-items: center; white-space: nowrap; box-shadow: 0 2px 6px rgba(16, 40, 80, .3); pointer-events: none; }
+  .legend { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 12px; padding: 6px 10px; border-radius: 8px; background: rgba(255, 255, 255, .92);
+    font-size: 12px; font-weight: 600; color: var(--rq-ink); box-shadow: var(--sh-sm); pointer-events: none; }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .dot { width: 10px; height: 10px; border-radius: 999px; background: var(--c); box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--c); }
+  .colhint { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
+  .colhint kbd { background: rgba(255, 255, 255, .92); }
+  #search { position: absolute; inset: 0; background: #fff; padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; }
+  .q { position: relative; display: block; flex-shrink: 0; }
+  .q > svg { position: absolute; left: 12px; top: 13px; color: var(--rq-text-3); }
+  #q { width: 100%; box-sizing: border-box; height: 44px; padding: 0 104px 0 40px; border-radius: 8px; border: 1px solid var(--rq-border); font: 500 16px/1 var(--font); color: var(--rq-text); background: #fff; outline: none; }
+  #q:focus { border-color: var(--rq-accent); box-shadow: 0 0 0 1px var(--rq-accent), 0 0 0 4px rgba(26, 102, 214, .22); }
+  #q::-webkit-search-cancel-button { display: none; }
+  .qk { position: absolute; right: 12px; top: 12px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--rq-text-2); pointer-events: none; }
+  #qList { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+  .gh { padding: 4px 8px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--rq-text-3); }
+  .opt { height: 40px; width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 0 8px; border: 0; border-radius: 8px;
+    background: transparent; color: var(--rq-text); font: inherit; text-align: left; cursor: pointer; flex-shrink: 0; }
+  .opt .on { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .opt:hover { background: var(--rq-surface-2); }
+  .opt[aria-selected=true] { background: var(--rq-accent-soft); color: var(--rq-accent-ink); }
+  .opt[aria-selected=true] .lv { color: inherit; }
+  .opt mark { background: #E3ECF8; color: inherit; border-radius: 2px; }
+  .opt[aria-selected=true] mark { background: #CFE1FB; }
+  .opt[aria-selected=true] kbd { background: #fff; border-color: #B9D2F5; color: var(--rq-accent-ink); }
+  .opt.off { color: var(--rq-text-off); cursor: default; }
+  .opt.off:hover { background: transparent; }
+  .opt.off mark { background: #EEF1F5; }
+  .pill { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #EEF1F5; white-space: nowrap; }
+  .empty { padding: 24px 8px; text-align: center; color: var(--rq-text-2); font-size: 14px; }
+  #menu { position: absolute; z-index: 3; width: 320px; padding: 8px; box-sizing: border-box; border-radius: 12px; background: #fff;
+    box-shadow: 0 24px 64px rgba(16, 40, 80, .24), 0 0 0 1px rgba(16, 40, 80, .08); display: flex; flex-direction: column; gap: 4px; }
+  #menu .opt.cur { background: var(--rq-surface-2); }
+  #menu .gh { padding: 8px 8px 4px; }
+  .warnrow { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 8px; background: var(--rq-warning-soft); color: #7A4300; font-size: 13px; line-height: 1.4; }
+  .mdiv { height: 1px; background: var(--rq-line); margin: 4px 0; }
+  #pfoot { height: 48px; display: flex; align-items: center; gap: 16px; padding-left: 8px; }
+  #phint { flex: 1; min-width: 0; font-size: 14px; line-height: 1.4; color: var(--rq-text-2); }
+  #guess { min-width: 200px; }
+  #panel[data-mode=collapsed] #pfoot { padding-left: 0; }
+  #panel[data-mode=collapsed] #guess { width: 100%; min-width: 0; padding: 0 16px; }
+  #pres { height: 88px; display: flex; align-items: center; gap: 24px; padding: 0 8px 0 16px; }
+  .sc { display: flex; flex-direction: column; gap: 6px; min-width: 168px; }
+  .big { font-size: 44px; line-height: 1; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--q); }
+  .qbadge { align-self: flex-start; height: 22px; padding: 0 8px; border-radius: 999px; display: flex; align-items: center; font-size: 12px; font-weight: 700; background: var(--q-soft); color: var(--q); }
+  .vsep { width: 1px; align-self: stretch; margin: 12px 0; background: var(--rq-line); }
+  .rl { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  #pLine { font-size: 18px; font-weight: 600; line-height: 1.3; }
+  .rs { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--rq-text-2); font-variant-numeric: tabular-nums; }
+  .rs .bar { width: 240px; min-width: 80px; flex-shrink: 1; }
+  .rs span { white-space: nowrap; }
+
+  dialog#quit { border: 0; border-radius: 16px; padding: 32px; width: 460px; max-width: calc(100vw - 32px); box-sizing: border-box; box-shadow: var(--sh-xl); color: var(--rq-text); }
+  dialog#quit[open] { display: flex; flex-direction: column; gap: 24px; }
+  dialog#quit::backdrop { background: rgba(20, 36, 58, .4); }
+  #quitT { font-size: 34px; line-height: 1.05; }
+  #quitP { margin-top: 10px; color: var(--rq-ink); text-wrap: pretty; }
+  #quit .qbtns { display: flex; justify-content: flex-end; gap: 12px; }
+  #quitNo { height: 48px; padding: 0 16px 0 20px; gap: 10px; }
+  #quitNo kbd { font-size: 11px; padding: 3px 6px; }
+  #quitYes { height: 48px; padding: 0 20px; font-size: 15px; }
+  #quitYes.dng { background: var(--rq-danger); box-shadow: 0 8px 20px rgba(200, 55, 45, .28); }
+  #quitYes.dng:hover { background: #B02F26; }
+  .dbtn { display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; }
+
+  /* ---------- онлайн: карточка на старте, вход, профиль, таблицы ---------- */
+  .on-wrap { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 560px; }
+  .online { --og: 20px; padding: 28px; display: flex; flex-direction: column; gap: var(--og); }
+  .onhead { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; }
+  .h3 { margin: 0; font-family: var(--font-d); font-weight: 600; font-size: 32px; line-height: 1.1; }
+  .on-title { display: flex; align-items: center; gap: 10px; }
+  .on-live { width: 8px; height: 8px; border-radius: 999px; background: #1F9D61; box-shadow: 0 0 0 3px #DDF2E6; }
+  #onOn { display: flex; flex-direction: column; gap: var(--og); }
+  .on-state { display: flex; align-items: flex-start; gap: 12px; padding: 20px; border-radius: 12px; background: var(--rq-surface-2); font-size: 15px; line-height: 1.5; color: var(--rq-ink); }
+  .on-state svg { flex-shrink: 0; margin-top: 2px; color: var(--rq-text-3); }
+  .on-state.sp { align-items: center; }
+  .on-state.sp svg { margin-top: 0; color: var(--rq-accent); }
+  /* игрок в шапке карточки */
+  .who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .who-av { width: 36px; height: 36px; border-radius: 999px; display: grid; place-items: center; flex-shrink: 0; background: #E8EEF5; color: var(--rq-text-2); }
+  .who-av.u { background: var(--rq-accent); color: #fff; font-family: var(--font-d); font-size: 20px; font-weight: 700; }
+  .who-tx { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .who-n { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .who-n b { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who .link { align-self: flex-start; padding: 0; line-height: 1.2; }
+  .who .pill, .who .rate { height: 20px; padding: 0 8px; display: flex; align-items: center; flex-shrink: 0; font-size: 12px; font-weight: 700; box-sizing: border-box; }
+  .who .rate { gap: 4px; border-radius: 999px; background: var(--rq-accent-soft); color: var(--rq-accent-ink); font-variant-numeric: tabular-nums; }
+  .who .rate svg { stroke-width: 2.25; }
+  .who-login { height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--rq-border); background: #fff; display: flex; align-items: center; gap: 8px; font: 600 15px/1 var(--font); color: var(--rq-accent); cursor: pointer; }
+  .who-login:hover { background: var(--rq-surface-2); }
+  /* задание дня */
+  .on-daily { padding: 16px 20px; border-radius: 12px; background: var(--rq-surface-2); display: flex; flex-direction: column; gap: 12px; }
+  .on-dh { display: flex; align-items: center; gap: 8px; color: var(--rq-accent); }
+  .on-kick { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .on-date { font-size: 13px; color: var(--rq-text-2); }
+  .on-drow { display: flex; align-items: center; gap: 16px; }
+  .on-dbody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  .on-dt { font-size: 15px; line-height: 1.45; color: var(--rq-ink); text-wrap: pretty; }
+  .on-dt b { color: var(--rq-text); }
+  .on-segs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; max-width: 240px; }
+  .on-segs span { height: 6px; border-radius: 999px; background: var(--rq-border); }
+  .on-segs span.on { background: var(--rq-accent); }
+  .on-score { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .on-score b { font-size: 22px; font-weight: 800; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+  .on-score > span { font-size: 14px; color: var(--rq-text-2); }
+  .on-score > .on-place { height: 26px; padding: 0 10px; border-radius: 999px; background: var(--rq-success-soft); color: var(--rq-success); display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .on-place svg { stroke-width: 2; }
+  .on-warn { font-size: 13px; line-height: 1.45; color: #7A4300; }
+  .on-sub { font-size: 13px; color: var(--rq-text-2); }
+  #dPlay { padding: 0 24px; }
+  #dPlay.btn-sec { padding: 0 20px; }
+  /* дуэль */
+  .on-duel { display: flex; align-items: center; gap: 16px; padding: 0 4px; }
+  .on-duel-i { width: 40px; height: 40px; border-radius: 10px; background: var(--rq-opp-soft); color: #B5560B; display: grid; place-items: center; flex-shrink: 0; }
+  .on-duel-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .on-duel-t b { font-size: 16px; }
+  .on-duel-t span { font-size: 14px; line-height: 1.4; color: var(--rq-text-2); }
+  .btn-out { height: 44px; padding: 0 20px; background: #fff; border: 1px solid var(--rq-accent); color: var(--rq-accent); font: 700 15px/1 var(--font); }
+  .btn-out:hover { background: var(--rq-accent-soft); }
+  .on-join { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+  .on-join label { font-size: 14px; font-weight: 600; color: var(--rq-ink); }
+  .on-join .join .btn { height: 44px; padding: 0 20px; }
+  .on-join .btn-sec { font-size: 15px; }
+  #joinCode { flex: 1; height: 44px; padding: 0 14px; font: 700 18px/1 var(--font); letter-spacing: .24em; text-transform: uppercase; }
+  #joinCode::placeholder { letter-spacing: .24em; font-weight: 700; color: #A9B5C5; }
+  #joinCode[aria-invalid=true] { border: 1.5px solid var(--rq-danger); box-shadow: 0 0 0 3px rgba(200, 55, 45, .16); }
+  .onlinks { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+  .onlinks .link { display: flex; align-items: center; gap: 6px; padding: 4px 0; font-size: 14px; line-height: 1.2; }
+  .on-err { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 8px; background: rgba(251, 233, 231, .96); color: var(--rq-danger-ink); font-size: 14px; font-weight: 600; line-height: 1.4; box-shadow: 0 0 0 1px #F2C9C3; }
+  .on-err svg { flex-shrink: 0; }
+  @media (max-width: 1599px), (max-height: 899px) {
+    .on-wrap { max-width: 480px; }
+    .online { --og: 14px; padding: 20px; }
+    .h3 { font-size: 28px; }
+    .on-daily { padding: 14px 16px; }
+  }
+  .join { display: flex; gap: 8px; }
+  .join .btn { height: 40px; min-width: 0; }
+  .inp { height: 40px; box-sizing: border-box; padding: 0 12px; border-radius: 8px; border: 1px solid var(--rq-border); font: 600 15px/1 var(--font); color: var(--rq-text); background: #fff; outline: none; min-width: 0; }
+  .inp:focus { border-color: var(--rq-accent); box-shadow: 0 0 0 3px rgba(26, 102, 214, .22); }
+  .err { font-size: 13px; line-height: 1.4; color: var(--rq-danger-ink); }
+  .pill.g { background: var(--rq-warning-soft); color: #7A4300; }
+  dialog.dlg { border: 0; border-radius: 16px; padding: 32px; width: 440px; max-width: calc(100vw - 32px); box-shadow: var(--sh-xl); color: var(--rq-text); box-sizing: border-box; }
+  dialog.dlg::backdrop { background: rgba(20, 36, 58, .35); }
+  .dlg .stack { display: flex; flex-direction: column; gap: 12px; margin-top: 20px; }
+  .dlg .stack > .btn { width: 100%; }
+  .btn .soon { font-size: 12px; font-weight: 600; color: var(--rq-text-3); }
+  .btn-sec:disabled { color: var(--rq-text-off); cursor: not-allowed; background: #F6F8FB; }
+  .or { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--rq-text-3); }
+  .or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--rq-line); }
+  /* вход */
+  dialog.lg[open], dialog.pf[open], dialog.bd[open] { display: flex; flex-direction: column; }
+  dialog.lg { gap: 24px; }
+  .lg-head { display: flex; flex-direction: column; gap: 12px; }
+  .lg-inv { align-self: flex-start; height: 32px; padding: 0 12px 0 4px; border-radius: 999px; background: var(--rq-opp-soft); color: var(--rq-opp-ink); display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+  .lg-inv i { width: 24px; height: 24px; border-radius: 999px; background: var(--rq-opp); color: #fff; display: grid; place-items: center; font: normal 15px/1 var(--font-d); }
+  .lg-title { margin: 0; font-family: var(--font-d); font-weight: 600; font-size: 34px; line-height: 1.05; }
+  .lg-why { margin: 0; font-size: 15px; line-height: 1.5; color: var(--rq-text-2); text-wrap: pretty; }
+  .lg-btns { display: flex; flex-direction: column; gap: 12px; }
+  .lg-row { display: flex; align-items: center; gap: 12px; }
+  .lg-soon { width: 56px; text-align: center; font-size: 12px; font-weight: 700; color: var(--rq-text-off); }
+  .lg-b { flex: 1; height: 44px; border: 0; border-radius: 8px; display: flex; align-items: center; justify-content: center; gap: 10px; font: 600 15px/1 var(--font); cursor: pointer; color: #fff; }
+  .lg-b:disabled { cursor: not-allowed; }
+  .lg-b.tg { border-radius: 22px; background: #54A9EB; }
+  .lg-b.vk { background: #0077FF; }
+  .lg-b.vk i { width: 22px; height: 22px; border-radius: 6px; background: #fff; color: #0077FF; display: grid; place-items: center; font: normal 800 9px/1 var(--font); }
+  .lg-b.soon { background: #EEF2F6; color: var(--rq-text-off); }
+  .lg-b.soon.vk i { background: #C5CFDB; color: #fff; }
+  .lg-b.busy { opacity: .5; }
+  .lg-b.vk.busy { opacity: 1; }
+  .lg-b:not(.soon):not(:disabled):hover { filter: brightness(.94); }
+  .lg-wait { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 12px; background: #EAF4FC; }
+  .lg-wait[hidden] { display: none; }
+  .lg-wait-t { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; color: #1F6FA8; }
+  .lg-wait p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--rq-text-2); text-wrap: pretty; }
+  .lg-wait a, .lg-alt { color: var(--rq-accent); font-weight: 600; cursor: pointer; }
+  .lg-wait a:hover, .lg-alt:hover { color: var(--rq-accent-hover); }
+  .lg-alt { align-self: flex-start; text-align: left; border: 0; padding: 0; background: none; font: 600 13px/1.4 var(--font); }
+  .lg-dev { opacity: .85; }
+  .lg-dev .inp { flex: 1; height: 36px; font-size: 14px; }
+  .lg-dev .btn { height: 36px; font-size: 14px; }
+  .lg-guest { display: flex; flex-direction: column; gap: 10px; }
+  .lg-guest .btn { height: 52px; font-size: 17px; width: 100%; }
+  .lg-guest p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--rq-text-2); text-align: center; text-wrap: pretty; }
+  .lg-cancel { align-self: center; height: 40px; padding: 0 20px; }
+  .lg-err { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--rq-danger-ink); }
+  .lg-err svg { flex-shrink: 0; margin-top: 1px; }
+  /* профиль */
+  dialog.pf { width: 480px; gap: 24px; }
+  .pf-head { display: flex; align-items: center; gap: 16px; }
+  .pf-av { width: 56px; height: 56px; border-radius: 999px; display: grid; place-items: center; flex-shrink: 0; background: #E8EEF5; color: var(--rq-text-2); }
+  .pf-av.u { background: var(--rq-accent); color: #fff; font-family: var(--font-d); font-size: 30px; font-weight: 700; }
+  .pf-ht { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .pf-title { margin: 0; font-family: var(--font-d); font-weight: 600; font-size: 32px; line-height: 1.05; }
+  #profSub { align-self: flex-start; display: flex; }
+  #profSub .pill { height: 22px; display: flex; align-items: center; box-sizing: border-box; font-weight: 700; }
+  .pf-since { font-size: 13px; color: var(--rq-text-2); }
+  .pf-x { width: 40px; height: 40px; border-radius: 8px; border: 0; background: transparent; color: var(--rq-text-2); display: grid; place-items: center; cursor: pointer; align-self: flex-start; flex-shrink: 0; }
+  .pf-x:hover { background: var(--rq-track); color: var(--rq-text); }
+  .pf-name { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+  .pf-name label { font-size: 14px; font-weight: 600; }
+  .pf-name .join .inp { flex: 1; height: 44px; padding: 0 14px; font-size: 16px; }
+  .pf-name .join .btn { height: 44px; padding: 0 18px; }
+  .pf-hint { font-size: 13px; color: var(--rq-text-2); }
+  .pf-guest { display: flex; flex-direction: column; gap: 16px; padding: 20px; border-radius: 12px; background: var(--rq-warning-soft); }
+  .pf-guest > div { display: flex; gap: 12px; font-size: 14px; line-height: 1.5; color: #7A4300; }
+  .pf-guest svg { flex-shrink: 0; margin-top: 1px; }
+  .pf-guest .btn { gap: 10px; padding: 0 16px; width: 100%; }
+  .pf-guest .btn svg { stroke-width: 2; }
+  .pf-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .pf-stats > div { padding: 14px 16px; border-radius: 12px; background: var(--rq-surface-2); display: flex; flex-direction: column; gap: 4px; }
+  .pf-stats span { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--rq-text-2); }
+  .pf-stats b { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .pf-links { display: flex; flex-direction: column; gap: 8px; }
+  .pf-links > div:first-child { font-size: 14px; font-weight: 600; }
+  .pf-lk { height: 52px; padding: 0 8px 0 14px; border-radius: 10px; border: 1px solid var(--rq-line); display: flex; align-items: center; gap: 12px; box-sizing: border-box; }
+  .pf-lk > b { flex: 1; font-size: 15px; font-weight: 600; }
+  .pf-lk i { width: 28px; height: 28px; border-radius: 8px; color: #fff; display: grid; place-items: center; font: normal 800 10px/1 var(--font); }
+  .pf-lk i.tg { background: #54A9EB; border-radius: 999px; }
+  .pf-lk i.vk { background: #0077FF; }
+  .pf-lk i.dv { background: #8A97A8; font-size: 12px; }
+  .pf-ok { display: flex; align-items: center; gap: 6px; padding-right: 8px; font-size: 13px; font-weight: 700; color: var(--rq-success); }
+  .pf-ok svg { stroke-width: 2.5; }
+  .pf-lk .btn { height: 36px; padding: 0 14px; border: 1px solid var(--rq-accent); background: #fff; color: var(--rq-accent); font: 700 14px/1 var(--font); }
+  .pf-lk .btn:hover { background: var(--rq-accent-soft); }
+  .pf-lk .off { padding-right: 8px; font-size: 12px; font-weight: 700; color: var(--rq-text-off); }
+  .pf-exit { display: flex; flex-direction: column; gap: 16px; padding: 20px; border-radius: 12px; background: var(--rq-danger-soft); box-shadow: inset 0 0 0 1px #F2C9C3; }
+  .pf-exit b { display: block; margin-bottom: 6px; font-size: 16px; font-weight: 800; color: var(--rq-danger-ink); }
+  .pf-exit p { margin: 0; font-size: 14px; line-height: 1.5; color: #6E2019; }
+  .pf-exit .row2 { display: flex; justify-content: flex-end; gap: 8px; }
+  .pf-exit .btn { height: 44px; padding: 0 18px; font-size: 15px; }
+  .pf-exit .btn-sec { border-color: #E3B4AE; }
+  .btn-danger { background: var(--rq-danger); color: #fff; }
+  .btn-danger:hover { background: #B02E25; }
+  .pf-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 20px; border-top: 1px solid var(--rq-line); }
+  .pf-out { height: 44px; padding: 0 4px; border: 0; background: transparent; display: flex; align-items: center; gap: 8px; font: 600 15px/1 var(--font); color: var(--rq-text-2); cursor: pointer; }
+  .pf-out:hover { color: var(--rq-text); }
+  .pf-bar .btn { padding: 0 28px; }
+  /* таблицы */
+  dialog.bd { width: 600px; gap: 20px; }
+  .bd-head { display: flex; align-items: center; gap: 16px; }
+  .bd-head h2 { flex: 1; margin: 0; font-family: var(--font-d); font-weight: 600; font-size: 32px; line-height: 1.05; }
+  .bd-tabs { display: flex; gap: 4px; padding: 4px; background: var(--rq-track); border-radius: 8px; }
+  .bd-tabs button { height: 36px; padding: 0 14px; border: 0; border-radius: 4px; background: transparent; color: var(--rq-text-2); font: 600 14px/1 var(--font); cursor: pointer; }
+  .bd-tabs button[aria-selected=true] { background: #fff; color: var(--rq-text); box-shadow: var(--sh-sm); }
+  .bd-sub { margin-top: -8px; font-size: 14px; line-height: 1.45; color: var(--rq-text-2); }
+  .bd-empty { height: var(--bh, 484px); box-sizing: border-box; border-radius: 12px; background: var(--rq-surface-2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 24px; }
+  .bd-empty > i { width: 56px; height: 56px; border-radius: 999px; background: #fff; color: var(--rq-text-3); display: grid; place-items: center; box-shadow: 0 0 0 1px var(--rq-line); }
+  .bd-empty b { font-size: 16px; }
+  .bd-empty span { font-size: 14px; color: var(--rq-text-2); max-width: 320px; }
+  .bd-list { display: flex; flex-direction: column; gap: 8px; }
+  .bd-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) 120px 96px; gap: 12px; align-items: center; padding: 0 12px; box-sizing: border-box; }
+  .bd-hd { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--rq-text-3); }
+  .bd-hd span:last-child, .bd-row > span:last-child { text-align: right; }
+  .bd-rows { max-height: var(--bh, 484px); overflow: auto; border-top: 1px solid #E8EEF5; }
+  .bd-rows .bd-row { height: 44px; border-bottom: 1px solid #EEF2F7; }
+  .bd-rk { min-width: 28px; height: 24px; padding: 0 6px; box-sizing: border-box; border-radius: 999px; display: grid; place-items: center; width: fit-content; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--rq-text-3); }
+  .bd-rk.m1 { background: #F6E7B8; color: #7A5A00; }
+  .bd-rk.m2 { background: #E6EAF0; color: #3E4C5E; }
+  .bd-rk.m3 { background: #F3DCCB; color: #7A3E12; }
+  .bd-nm { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 15px; font-weight: 600; }
+  .bd-nm > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bd-c3 { font-size: 14px; color: var(--rq-ink); font-variant-numeric: tabular-nums; }
+  .bd-c4 { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .bd-row.me { background: var(--rq-accent-soft); box-shadow: inset 0 0 0 1px #B9D3F6; border-radius: 10px; }
+  .bd-row.me .bd-nm { font-weight: 800; }
+  .bd-you { height: 20px; padding: 0 7px; border-radius: 999px; background: var(--rq-accent); color: #fff; font-size: 11px; font-weight: 800; display: flex; align-items: center; flex-shrink: 0; }
+  .bd-out { display: flex; align-items: center; gap: 12px; padding: 0 12px; font-size: 12px; font-weight: 700; color: var(--rq-text-3); }
+  .bd-out::before, .bd-out::after { content: ''; flex: 1; height: 1px; background: var(--rq-line); }
+  #bOut { display: flex; flex-direction: column; gap: 8px; }
+  .bd-row.mine-out { height: 48px; }
+  .bd-row.mine-out .bd-rk { color: var(--rq-accent-ink); background: transparent; }
+  .bd-foot { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--rq-text-3); }
+  .bd-foot svg { flex-shrink: 0; }
+  @media (max-width: 1599px), (max-height: 899px) { dialog.bd { padding: 24px; --bh: 308px; } dialog.bd.out { --bh: 220px; } }
+  @media (min-width: 1600px) and (min-height: 900px) { dialog.bd { --bh: 484px; } dialog.bd.out { --bh: 396px; } }
+
+  /* лобби дуэли */
+  #lobby { display: grid; place-items: center; padding: 24px; box-sizing: border-box; }
+  .lobcard { position: relative; width: 680px; max-width: 100%; padding: 40px; display: flex; flex-direction: column; gap: 24px; }
+  /* карточки игроков, код, подвал лобби — в блоке «дуэль: лобби, загрузка, раунд» ниже */
+
+  /* дуэль в игре: таймер и соперник в верхней плашке, сообщение о связи */
+  #bar .tm b { min-width: 48px; }
+  /* таймер и соперник в плашке — стили в блоке «дуэль: лобби, загрузка, раунд» ниже */
+  #netMsg { position: fixed; z-index: 30; left: 50%; top: var(--m); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 20px 6px 14px; border-radius: 12px; font-size: 15px; font-weight: 600; line-height: 1.35; max-width: calc(100vw - 32px); box-shadow: 0 12px 32px rgba(16, 40, 80, .2), 0 0 0 1px rgba(16, 40, 80, .06); }
+  #netMsg.warn { background: rgba(253, 242, 226, .96); color: #7A4300; border-color: #F1D3A6; }
+  #netMsg .nm-i { width: 28px; height: 28px; border-radius: 999px; display: grid; place-items: center; flex-shrink: 0; background: var(--rq-accent-soft); color: var(--rq-accent); }
+  #netMsg.ok .nm-i { background: var(--rq-success-soft); color: var(--rq-success); }
+  #netMsg.warn .nm-i { background: #F8E0BC; color: var(--rq-warning); }
+  #netMsg .nm-i svg { stroke-width: 2; }
+  #netMsg .nm-t { padding-left: 12px; border-left: 1px solid var(--rq-border); font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #netMsg.warn .nm-t { border-color: #F1D3A6; }
+
+  /* ---------- дуэль: разбор раунда и итоги ---------- */
+  .dia { width: 9px; height: 9px; transform: rotate(45deg); background: var(--c); box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--c); }
+  .dia.flat { box-shadow: none; flex-shrink: 0; }
+  .spin { animation: rqspin .9s linear infinite; flex-shrink: 0; }
+  @keyframes rqspin { to { transform: rotate(360deg); } }
+  .nxw { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+  #pres:not([data-duel]) .pd, #pres:not([data-duel]) #pdWait { display: none; }
+  #pres[data-duel] { height: auto; display: grid; grid-template-columns: minmax(0, 1fr) 260px minmax(0, 1fr) auto; align-items: center; gap: 24px; padding: 12px 8px 8px 16px; }
+  #pres[data-duel] > :is(.sc, .vsep, .rl) { display: none; }
+  #pres[data-duel] #next:disabled { color: var(--rq-text-2); }
+  .pd-side { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .pd-side.pd-r { align-items: flex-end; text-align: right; }
+  .pd-who { display: flex; align-items: center; gap: 8px; max-width: 100%; font-size: 13px; font-weight: 700; color: var(--rq-ink); }
+  .pd-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pd-who .pdot { width: 10px; height: 10px; border-radius: 999px; background: var(--rq-accent); flex-shrink: 0; }
+  .pd-row { display: flex; align-items: center; gap: 12px; }
+  .pd-pts { font-size: 44px; line-height: 1; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--q); }
+  .pd-side.pd-r .pd-pts { font-size: 32px; color: var(--rq-opp-ink); }
+  .pd-side.pd-r .pd-pts.z { color: var(--rq-text-3); }
+  .pd-ln { font-size: 14px; line-height: 1.35; color: var(--rq-ink); }
+  .pd-mid { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; min-width: 0; }
+  .pd-v { height: 28px; padding: 0 12px; border-radius: 999px; display: flex; align-items: center; font-size: 13px; font-weight: 800; background: #E3EAF3; color: var(--rq-ink); white-space: nowrap; }
+  .pd-v.me { background: var(--rq-accent-soft); color: var(--rq-accent-ink); }
+  .pd-v.op { background: var(--rq-opp-soft); color: var(--rq-opp-ink); }
+  .pd-share { width: 100%; height: 10px; border-radius: 999px; overflow: hidden; display: flex; gap: 2px; background: #E3EAF3; }
+  .pd-share span { height: 100%; }
+  .pd-gap { font-size: 13px; color: var(--rq-text-2); font-variant-numeric: tabular-nums; }
+  .pdwait { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--rq-text-2); }
+  .pdwait .bar { flex: 1; height: 4px; }
+  .pdwait .bar > i { background: var(--rq-accent); }
+  .pdwait span { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  @media (max-width: 1599px), (max-height: 899px) {
+    #pres[data-duel] { grid-template-columns: minmax(0, 1fr) 200px minmax(0, 1fr) auto; }
+    .pd-pts { font-size: 36px; }
+    .pd-side.pd-r .pd-pts { font-size: 28px; }
+  }
+
+  /* итоги дуэли */
+  .dfc { width: 920px; padding: 40px; gap: 24px; }
+  .dfh { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+  .dfh1 { display: flex; align-items: center; gap: 16px; }
+  .dft { font-size: 56px; line-height: 1; }
+  .dfk { font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--rq-opp); white-space: nowrap; }
+  .dfvs { display: grid; grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr); align-items: stretch; gap: 12px; }
+  .dfvs .vs { display: grid; place-items: center; font-family: var(--font-d); font-size: 26px; font-weight: 700; color: var(--rq-text-3); }
+  .dfp { padding: 20px 24px; border-radius: 14px; display: flex; flex-direction: column; gap: 10px; background: #F6F8FB; box-shadow: inset 0 0 0 1px var(--rq-line); min-width: 0; }
+  .dfp.r { align-items: flex-end; text-align: right; }
+  .dfp.win { background: #EEF5FE; box-shadow: inset 0 0 0 2px var(--rq-accent); }
+  .dfp.r.win { background: var(--rq-opp-soft); box-shadow: inset 0 0 0 2px var(--rq-opp); }
+  .dfn { display: flex; align-items: center; gap: 10px; max-width: 100%; }
+  .dfn b { font-size: 16px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+  .dfa { width: 32px; height: 32px; border-radius: 999px; background: var(--rq-accent); color: #fff; display: grid; place-items: center; font-family: var(--font-d); font-size: 18px; font-weight: 700; flex-shrink: 0; }
+  .dfp.r .dfa { background: var(--rq-opp); }
+  .dftag { height: 20px; padding: 0 7px; border-radius: 999px; background: var(--rq-accent); color: #fff; font-size: 11px; font-weight: 800; display: flex; align-items: center; }
+  .dftag.g { background: var(--rq-warning-soft); color: #7A4300; font-size: 12px; font-weight: 700; padding: 0 8px; }
+  .dfn .crown { color: var(--rq-success); margin-left: auto; }
+  .dfp.r .dfn .crown { color: #B5560B; margin-left: 0; }
+  .dfs { font-size: 64px; line-height: 1; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .dfs.dim { color: var(--rq-text-3); }
+  .dfrate { display: flex; align-items: center; gap: 12px; font-size: 15px; color: var(--rq-ink); }
+  .dfrate b { color: var(--rq-text); font-variant-numeric: tabular-nums; }
+  .dfrate .dl { height: 24px; padding: 0 8px; border-radius: 999px; display: flex; align-items: center; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; background: var(--rq-success-soft); color: var(--rq-success); }
+  .dfrate .dl.neg { background: var(--rq-danger-soft); color: var(--rq-danger-ink); }
+  .dfrate .sm { font-size: 13px; color: var(--rq-text-2); }
+  .dfrate.off { font-size: 14px; color: var(--rq-text-2); gap: 10px; }
+  #dfTab { width: 100%; border-collapse: collapse; font-size: 15px; }
+  #dfTab th { text-align: left; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--rq-text-3); padding: 0 8px 10px; position: sticky; top: 0; background: #fff; }
+  #dfTab td { padding: 12px 8px; border-top: 1px solid #E8EEF5; }
+  #dfTab :is(th, td):first-child { padding-left: 0; width: 44px; }
+  #dfTab :is(th, td):nth-child(4) { text-align: right; }
+  #dfTab :is(th, td):last-child { padding-right: 0; width: 200px; text-align: right; }
+  #dfTab .ln { font-weight: 700; }
+  #dfTab .miss { color: var(--rq-ink); font-variant-numeric: tabular-nums; }
+  #dfTab .rn { width: 26px; height: 26px; border-radius: 999px; display: grid; place-items: center; font-size: 13px; font-weight: 800; background: #E3EAF3; color: var(--rq-ink); }
+  #dfTab .rn.me { background: var(--rq-accent); color: #fff; }
+  #dfTab .rn.op { background: var(--rq-opp); color: #fff; }
+  #dfTab .ov { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--rq-text-3); }
+  #dfTab .ov.w { font-weight: 800; color: var(--rq-opp-ink); }
+  .dfpts { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+  .dfpts .bar { width: 96px; height: 6px; }
+  .dfpts .bar > i { background: #9AA9BC; }
+  .dfpts.w .bar > i { background: var(--rq-accent); }
+  .dfpts span { min-width: 56px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--rq-text-3); }
+  .dfpts.w span { font-weight: 800; color: var(--rq-text); }
+  .dfleg { display: flex; align-items: center; gap: 16px; margin-top: -8px; font-size: 12px; color: var(--rq-text-2); }
+  .dfleg span { display: flex; align-items: center; gap: 6px; }
+  .dfleg i { width: 12px; height: 12px; border-radius: 999px; background: var(--c); }
+  #rmBtn.rm-asked { box-shadow: 0 0 0 4px rgba(194, 87, 12, .28), 0 8px 20px rgba(26, 102, 214, .32); padding: 0 20px 0 16px; gap: 12px; font-size: 17px; }
+  #rmBtn .rma { width: 28px; height: 28px; border-radius: 999px; background: var(--rq-opp); border: 2px solid #fff; box-sizing: border-box; display: grid; place-items: center; font-family: var(--font-d); font-size: 15px; font-weight: 700; }
+  #rmBtn.rm-wait, #rmBtn.rm-left { padding: 0 24px; gap: 10px; font-size: 17px; box-shadow: none; }
+  #rmBtn.rm-wait:disabled { background: #DCE4EE; color: var(--rq-text-2); cursor: default; }
+  #rmBtn.rm-left:disabled { background: #EEF2F6; color: var(--rq-text-3); cursor: not-allowed; }
+  @media (max-width: 1599px), (max-height: 899px) {
+    .dfc { width: 860px; padding: 24px; gap: 14px; }
+    .dft { font-size: 40px; }
+    .dfp { padding: 14px 18px; }
+    .dfs { font-size: 44px; }
+    #dfTab td { padding: 7px 8px; }
+    #dfTab :is(th, td):last-child { width: 180px; }
+  }
+
+  /* итоги задания дня */
+  .ftrow { display: flex; align-items: center; gap: 12px; }
+  .dpill { height: 28px; padding: 0 10px; border-radius: 999px; background: var(--rq-accent-soft); color: var(--rq-accent-ink); display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
+  .rbadge.pl { height: 52px; padding: 0 18px; border-radius: 12px; gap: 10px; font-size: 18px; }
+  .rbadge.pl small { font-size: inherit; font-weight: 600; }
+  .gnote { max-width: 300px; display: flex; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--rq-warning-soft); color: #7A4300; font-size: 14px; line-height: 1.45; text-align: left; }
+  .gnote svg { flex-shrink: 0; margin-top: 1px; }
+  .gnote a { color: #7A4300; font-weight: 700; cursor: pointer; }
+
+  /* ---------- дуэль: лобби, загрузка, раунд ---------- */
+  :root { --rq-opp-line: #F0D2B6; --rq-accent-line: #B9D3F6; --rq-accent-deep: #0F3F87; --rq-off: #9AA9BC; --rq-online: #1F9D61; --rq-dash: #B9C6D6; }
+
+  /* лобби */
+  #lobby .lobcard { width: 800px; gap: 24px; background: rgba(255, 255, 255, .94); box-shadow: 0 32px 96px rgba(16, 40, 80, .24), 0 0 0 1px rgba(16, 40, 80, .06); }
+  .lobhand { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 10px; background: var(--rq-accent-soft); color: var(--rq-accent-deep); font-size: 14px; line-height: 1.45; }
+  .lobhand svg { flex-shrink: 0; }
+  .lobhd { display: flex; flex-direction: column; gap: 8px; }
+  .kicker.opp { display: flex; align-items: center; gap: 8px; color: var(--rq-opp); }
+  .lobt { display: flex; align-items: center; gap: 14px; font-size: 44px; line-height: 1.05; }
+  .lobt svg { flex-shrink: 0; }
+  .lobt .okc { width: 32px; height: 32px; border-radius: 999px; background: var(--rq-success-soft); color: var(--rq-success); display: grid; place-items: center; flex-shrink: 0; }
+  .lobt .okc svg { stroke-width: 2.5; }
+  .lobinv { display: flex; align-items: center; gap: 24px; padding: 20px 24px; border-radius: 12px; background: var(--rq-surface-2); }
+  .lobinv > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .lobcap { font-size: 13px; font-weight: 600; color: var(--rq-text-2); }
+  .lobcode { font-size: 44px; line-height: 1; font-weight: 800; letter-spacing: .18em; font-variant-numeric: tabular-nums; }
+  .lobcopy { height: 48px; padding: 0 20px; border-radius: 8px; border: 1px solid var(--rq-accent); background: #fff; color: var(--rq-accent); display: flex; align-items: center; gap: 10px; font: 700 15px/1 var(--font); cursor: pointer; flex-shrink: 0; }
+  .lobcopy.ok { border-color: #A9D8BE; background: var(--rq-success-soft); color: var(--rq-success); }
+  .lobcopy.ok svg { stroke-width: 2.5; }
+  .lobpls { display: grid; grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr); align-items: center; gap: 12px; }
+  .lobvs { width: 40px; height: 40px; border-radius: 999px; background: #fff; box-shadow: 0 0 0 1px var(--rq-line); display: grid; place-items: center; font: 700 18px/1 var(--font-d); color: var(--rq-text-3); }
+  .slot { height: 88px; box-sizing: border-box; padding: 0 16px; border-radius: 12px; border: 1px solid var(--rq-opp-line); background: #fff; display: flex; align-items: center; gap: 14px; }
+  .slot.me { border-color: var(--rq-accent-line); background: #F5F9FF; }
+  .slot.off { opacity: .72; background: #F6F8FB; border-color: var(--rq-line); }
+  .slot .av { width: 48px; height: 48px; border-radius: 999px; display: grid; place-items: center; flex-shrink: 0; position: relative; background: var(--rq-opp); color: #fff; font: 700 24px/1 var(--font-d); }
+  .slot.me .av { background: var(--rq-accent); }
+  .slot.off .av { background: var(--rq-off); }
+  .slot .dot { position: absolute; right: -1px; bottom: -1px; width: 14px; height: 14px; border-radius: 999px; border: 2.5px solid #fff; box-sizing: border-box; background: var(--rq-online); }
+  .slot.off .dot { background: var(--rq-off); }
+  .sbody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .sname { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .sname b { font-size: 17px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .you { height: 20px; padding: 0 7px; border-radius: 999px; background: var(--rq-accent); color: #fff; font-size: 11px; font-weight: 800; display: flex; align-items: center; flex-shrink: 0; }
+  .sinfo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--rq-text-2); }
+  .sinfo .hostb { display: flex; align-items: center; gap: 4px; font-weight: 600; color: var(--rq-ink); }
+  .sinfo .gst { height: 20px; padding: 0 8px; border-radius: 999px; background: var(--rq-warning-soft); color: #7A4300; font-size: 12px; font-weight: 700; display: flex; align-items: center; }
+  .sinfo .rt { font-variant-numeric: tabular-nums; }
+  .sinfo .offt { font-weight: 700; color: var(--rq-text-3); }
+  .slot.empty { border: 1.5px dashed var(--rq-dash); background: transparent; color: var(--rq-text-2); }
+  .slot.empty .av { background: transparent; color: inherit; border: 1.5px dashed var(--rq-dash); }
+  .slot.empty span:last-child { font-size: 14px; line-height: 1.4; }
+  .slot.skel { border: 0; background: var(--rq-surface-2); }
+  .slot.skel .av { background: #E3EAF3; }
+  .slot .sk { display: block; border-radius: 999px; background: #E3EAF3; }
+  .lobro { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--rq-text-2); }
+  #lobTime { width: 336px; flex-shrink: 0; }
+  #lobTime.ro { opacity: .7; }
+  #lobTime.ro > button:disabled { color: var(--rq-text-2); cursor: default; }
+  #lobTime.ro > button[aria-checked=true] { color: var(--rq-text); }
+  .lobalert { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 8px; background: var(--rq-danger-soft); color: var(--rq-danger-ink); font-size: 14px; line-height: 1.45; }
+  .lobalert svg { flex-shrink: 0; }
+  .lobfoot { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-top: 24px; border-top: 1px solid var(--rq-line); }
+  .lobfoot .btn-sec { height: 48px; padding: 0 18px; gap: 8px; }
+  .lobgo { display: flex; align-items: center; gap: 16px; }
+  .lobnote { font-size: 14px; color: var(--rq-text-2); }
+  .lobwait { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 20px; border-radius: 8px; background: var(--rq-surface-2); font-size: 15px; font-weight: 600; color: var(--rq-ink); }
+  @media (max-width: 1599px), (max-height: 899px) {
+    #lobby .lobcard { width: 720px; padding: 28px; gap: 18px; }
+    .lobt { font-size: 36px; } .lobcode { font-size: 34px; } .lobinv { padding: 14px 18px; }
+    .slot { height: 76px; } .lobfoot { padding-top: 18px; }
+  }
+
+  /* загрузка раунда дуэли */
+  #loading.duel .kicker { color: var(--rq-opp); }
+  #loading.duel .tipbox { display: none; }
+  #loading.duel .lcard { width: 600px; }
+  #ldDW, #ldDE { display: contents; }
+  .ldpl { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .ldp { padding: 16px; border-radius: 12px; background: var(--rq-surface-2); display: flex; align-items: center; gap: 12px; text-align: left; }
+  .ldp.ok { background: var(--rq-success-soft); }
+  .ldp .ico { width: 40px; height: 40px; border-radius: 999px; background: #fff; box-shadow: 0 0 0 1px var(--rq-line); display: grid; place-items: center; flex-shrink: 0; }
+  .ldp.ok .ico { background: var(--rq-success); color: #fff; box-shadow: none; }
+  .ldp .pn { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .ldp .pn b { font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ldp .pn span { font-size: 13px; font-weight: 600; color: var(--rq-text-2); }
+  .ldp.ok .pn span { color: var(--rq-success); }
+  .cd.gray .bar > i { --q: var(--rq-off); }
+  .cd .cdrow { display: flex; justify-content: space-between; }
+  .cd .cdrow b { color: var(--rq-text); font-variant-numeric: tabular-nums; }
+  .ldwarn { width: 64px; height: 64px; border-radius: 999px; background: var(--rq-warning-soft); color: var(--rq-warning); display: grid; place-items: center; }
+  .ldpeer { align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 10px; height: 40px; border-radius: 8px; background: var(--rq-warning-soft); color: #7A4300; font-size: 14px; font-weight: 700; }
+  .ldpeer span span { font-variant-numeric: tabular-nums; }
+  @media (max-width: 1599px), (max-height: 899px) { #loading.duel .lcard { width: 520px; padding: 32px; } #loading.duel .h1 { font-size: 36px; } }
+
+  /* верхняя плашка в дуэли: время с полосой, соперник */
+  #bar { overflow: hidden; }
+  #bar .tm { position: relative; min-width: 64px; box-sizing: border-box; }
+  .tmpr { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(20, 36, 58, .08); }
+  .tmpr i { display: block; height: 100%; width: 0; background: var(--rq-text); }
+  #bar .tm.low { background: rgba(251, 233, 231, .9); }
+  #bar .tm.low .cap, #bar .tm.low b { color: var(--rq-danger); }
+  #bar .tm.low .tmpr i { background: var(--rq-danger); }
+  #bar .st.opp { flex-direction: row; align-items: center; gap: 10px; padding: 0 20px 0 16px; }
+  .oav { width: 28px; height: 28px; border-radius: 999px; display: grid; place-items: center; flex-shrink: 0; position: relative; font: 700 16px/1 var(--font-d); color: #fff; background: var(--rq-opp); }
+  .opp.off .oav { background: var(--rq-off); }
+  .ook { position: absolute; right: -4px; bottom: -4px; width: 16px; height: 16px; border-radius: 999px; background: var(--rq-success); border: 2px solid #fff; box-sizing: border-box; display: grid; place-items: center; color: #fff; }
+  .ook svg { stroke-width: 4; }
+  .opp .ot { display: flex; flex-direction: column; gap: 4px; }
+  .opp .cap { white-space: nowrap; }
+  .opp.done .cap { color: var(--rq-success); }
+  .opp b { display: flex; align-items: baseline; gap: 6px; font-size: 15px; white-space: nowrap; }
+  .opp .onm { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+  .opp.off .onm { color: var(--rq-text-3); }
+  .opp .otot { color: var(--rq-text-3); font-weight: 700; }
+  #bar.loading .otot::before { content: '· '; }
+  #bar.loading .tmx { display: none; }
+
+  /* плашки раунда: отметка уйдёт сама, ответ принят */
+  #last10 { position: absolute; right: 0; bottom: calc(100% + 12px); height: 40px; padding: 0 14px; border-radius: 10px; display: flex; align-items: center; gap: 10px; white-space: nowrap;
+    background: var(--rq-danger); color: #fff; font-size: 14px; font-weight: 700; box-shadow: 0 8px 20px rgba(200, 55, 45, .32); }
+  #last10 span span { font-variant-numeric: tabular-nums; }
+  #sentVeil { position: absolute; inset: 0; z-index: 5; background: rgba(238, 242, 226, .35); }
+  #sentVeil div { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 32px; padding: 0 10px; border-radius: 8px; background: rgba(255, 255, 255, .94);
+    display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--rq-ink); box-shadow: var(--sh-sm); }
+  #sentVeil span { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+  #guess.sent, #guess.sending { gap: 10px; }
+  .btn-primary#guess.sent:disabled { background: var(--rq-success-soft); color: var(--rq-success); box-shadow: none; cursor: default; }
+  .btn-primary#guess.sent svg { stroke-width: 2.5; }
+  .btn-primary#guess.sending:disabled { background: #6F9BE3; color: #fff; box-shadow: none; cursor: progress; }
+</style>
+<script>
+// Телефоны и слабые устройства — на заглушку mobile.html, до загрузки остального. Причины:
+//  #hard — нет WebGL или DXT-текстур (WEBGL_compressed_texture_s3tc): все текстуры локаций в DXT, 3D не покажется;
+//  #soft — сенсорный экран меньше 600 px: интерфейс под ПК, но запустить можно (geo.html?pc=1 запоминает выбор).
+(function () {
+  try {
+    var q = new URLSearchParams(location.search);
+    if (q.get('pc') === '1') try { localStorage.setItem('rq-pc', '1'); } catch (e) {}
+    var c = document.createElement('canvas'), gl = c.getContext('webgl2') || c.getContext('webgl'), dxt = false;
+    if (gl) {
+      dxt = !!(gl.getExtension('WEBGL_compressed_texture_s3tc') || gl.getExtension('WEBKIT_WEBGL_compressed_texture_s3tc'));
+      var lc = gl.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext();
+    }
+    var why = !dxt ? 'hard' : '';
+    if (!why) {
+      var forced = false; try { forced = localStorage.getItem('rq-pc') === '1'; } catch (e) {}
+      var small = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
+      if (small && !forced) why = 'soft';
+    }
+    if (why) { location.replace('mobile.html' + location.search + '#' + why); document.documentElement.style.visibility = 'hidden'; }
+  } catch (e) {}
+})();
+</script>
+<script src="config.js"></script>
+<script src="locations.js"></script>
+<script src="worldmap.js"></script>
+</head>
+<body>
+<iframe id="view" title="3D-вид"></iframe>
+<div id="veil" hidden></div>
+
+<!-- ======== старт ======== -->
+<div id="start" class="screen">
+  <div class="bgmap" aria-hidden="true"></div><div class="bgveil" aria-hidden="true"></div>
+  <div class="start-grid">
+    <div class="intro">
+      <div class="kicker">Фанатский геогессер по Royal Quest</div>
+      <h1 class="logo">RQ GeoGuesser</h1>
+      <svg width="240" height="16" viewBox="0 0 240 16" aria-hidden="true"><path d="M0 8H104M136 8H240" stroke="#1A66D6" stroke-width="1.5" stroke-opacity="0.5"/><path d="M120 1L127 8L120 15L113 8Z" fill="none" stroke="#1A66D6" stroke-width="1.5"/><circle cx="120" cy="8" r="2" fill="#1A66D6"/></svg>
+      <p class="lead">Тебя забросит в случайную точку мира игры. Осмотрись и отметь это место на карте — чем точнее, тем больше очков.</p>
+      <!-- онлайн-режимы (online.js → server/): задание дня, дуэли, таблицы. Нет сервера — карточка говорит об этом, одиночная игра работает -->
+      <div class="on-wrap">
+      <section id="online" class="card online" aria-labelledby="onT">
+        <div class="onhead">
+          <div class="on-title"><h2 id="onT" class="h3">Онлайн</h2><span id="onLive" class="on-live" role="img" aria-label="Сервер на связи" title="Сервер на связи" hidden></span></div>
+          <div id="who" class="who"></div>
+        </div>
+        <div id="onOff" class="on-state" role="status"></div>
+        <div id="onOn" hidden>
+          <div class="on-daily">
+            <div class="on-dh"><i data-i="cal" data-s="16"></i><span id="dTitle" class="on-kick">Задание дня</span><span id="dDate" class="on-date"></span></div>
+            <div class="on-drow"><div id="dBody" class="on-dbody"></div>
+              <button id="dPlay" type="button" class="btn btn-primary" aria-describedby="dTitle">Сыграть</button></div>
+          </div>
+          <div class="on-duel"><span class="on-duel-i" aria-hidden="true"><i data-i="swords" data-s="20"></i></span>
+            <div class="on-duel-t"><b>Дуэль</b><span>Один на один с другом: одни и те же точки, общий таймер</span></div>
+            <button id="duelNew" type="button" class="btn btn-out">Создать</button></div>
+          <div class="rule"></div>
+          <form id="joinF" class="on-join" novalidate><label for="joinCode">Позвали в дуэль? Введи код из приглашения</label>
+            <div class="join"><input id="joinCode" class="inp" type="text" maxlength="6" placeholder="5WRFU4" autocomplete="off" spellcheck="false" aria-describedby="onErr"><button type="submit" class="btn btn-sec">Войти</button></div></form>
+          <div class="onlinks"><button id="bDay" type="button" class="link"><i data-i="chart" data-s="16"></i>Таблица дня</button><button id="bTop" type="button" class="link"><i data-i="trophy" data-s="16"></i>Рейтинг дуэлей</button></div>
+        </div>
+      </section>
+      <div id="onErr" class="on-err" role="alert" hidden><i data-i="errC" data-s="18"></i><span id="onErrT"></span></div>
+      </div>
+    </div>
+
+    <section class="card settings" aria-labelledby="setTitle">
+      <h2 id="setTitle" class="h2">Настройки игры</h2>
+      <div class="row">
+        <div id="roundsL" class="lbl">Раундов</div>
+        <div id="oRounds" class="seg" role="radiogroup" aria-labelledby="roundsL" style="width: 264px">
+          <button type="button" role="radio" data-v="3">3</button><button type="button" role="radio" data-v="5">5</button><button type="button" role="radio" data-v="10">10</button>
+        </div>
+      </div>
+      <div class="rule"></div>
+      <div class="group">
+        <div class="swrow">
+          <button id="oHard" type="button" role="switch" class="switch" aria-labelledby="oHardL"></button>
+          <div class="swt"><div id="oHardL" class="lbl" data-for="oHard">Угадывать локацию</div><div id="guessDesc" class="desc"></div></div>
+        </div>
+        <div class="swrow">
+          <button id="oWalk" type="button" role="switch" class="switch" aria-labelledby="oWalkL"></button>
+          <div class="swt"><div id="oWalkL" class="lbl" data-for="oWalk">Можно ходить</div>
+            <div id="walkOn" class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>ходьба,</span><kbd>Shift</kbd><span>ускорение</span></div>
+            <div id="walkOff" class="desc">Камера стоит на месте — можно только вращать и приближать</div></div>
+        </div>
+      </div>
+      <div class="rule"></div>
+      <div class="group">
+        <div class="dhead"><div class="lbl">Сложность</div><div class="note">Отметь один или несколько уровней</div></div>
+        <!-- уровни по двум осям (AXES в calib.js), разметка локаций — admin.html; уровни — чекбоксы, последний снять нельзя -->
+        <div class="axis">
+          <div class="axt"><div id="axNl" class="axl">Узнать локацию</div>
+            <button type="button" class="info" aria-label="Что значит «Узнать локацию»" data-i="info"></button>
+            <div class="tip" role="tooltip">Насколько трудно понять, что это за локация. Отметь несколько уровней — в партии будут локации всех отмеченных.</div>
+            <span id="oNw" class="axwarn" role="status" hidden>Нужен хотя бы один уровень</span></div>
+          <div id="oN" class="lvgrid" role="group" aria-labelledby="axNl"></div>
+          <div id="nLock" class="lockn"><i data-i="lock"></i><span>Локацию сейчас называем мы, поэтому эта ось не нужна.</span><button id="nOn" type="button" class="link">Включить угадывание</button></div>
+        </div>
+        <div class="axis">
+          <div class="axt"><div id="axPl" class="axl">Найти место</div>
+            <button type="button" class="info" aria-label="Что значит «Найти место»" data-i="info"></button>
+            <div class="tip" role="tooltip">Насколько трудно найти точку внутри локации: много ли вокруг заметных ориентиров.</div>
+            <span id="oPw" class="axwarn" role="status" hidden>Нужен хотя бы один уровень</span></div>
+          <div id="oP" class="lvgrid" role="group" aria-labelledby="axPl"></div>
+        </div>
+      </div>
+      <div id="empty" class="alert" role="alert" hidden><i data-i="warn" data-s="20"></i><span id="emptyTxt"></span><button id="emptyFix" type="button" class="btn-alert"></button></div>
+      <div class="sfoot">
+        <div class="sum"><div id="sum" class="sumt"></div><div class="rec"><i data-i="trophy"></i><span id="rec"></span></div></div>
+        <button id="play" type="button" class="btn btn-primary btn-l">Играть<kbd>Пробел</kbd></button>
+      </div>
+    </section>
+    <div class="disc">Фанатский проект. Не связан с разработчиками и издателем Royal Quest. Автор — <a href="https://t.me/wampusgram" target="_blank" rel="noopener">@wampusgram</a>. Сложность локаций размечается в <a href="admin.html">админке</a>.</div>
+  </div>
+</div>
+
+<!-- ======== загрузка раунда ======== -->
+<div id="loading" class="screen" hidden>
+  <div class="bgmap" aria-hidden="true"></div>
+  <div class="card lcard">
+    <div class="kicker" id="ldKick"></div>
+    <div id="ldBusy">
+      <svg width="56" height="56" viewBox="0 0 56 56" role="img" aria-label="Загрузка"><circle cx="28" cy="28" r="24" fill="none" stroke="#DCE7F5" stroke-width="5"/><path d="M28 4a24 24 0 0 1 24 24" fill="none" stroke="#1A66D6" stroke-width="5" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 28 28" to="360 28 28" dur="0.9s" repeatCount="indefinite"/></path></svg>
+      <div class="lt"><h1 id="ldH" class="h1">Переносим тебя в новое место</h1><p id="ldP" class="p">Загружаем геометрию и текстуры локации</p></div>
+      <div class="tipbox"><i data-i="bulb" data-s="20" class="acc"></i><div><b>Совет</b><span id="ldTip"></span></div></div>
+    </div>
+    <div id="ldErr" hidden>
+      <div class="errico"><i data-i="warn" data-s="28"></i></div>
+      <div class="lt" role="alert"><h1 class="h1">Локация не загрузилась</h1>
+        <p id="ldErrP" class="p">Возьмём другую — этот раунд не засчитывается: ни очков, ни штрафа.</p><div id="ldErrMsg" class="errmsg"></div></div>
+      <div class="cd"><div class="bar"><i id="cdBar"></i></div><div id="cdTxt"></div></div>
+      <div class="lbtns"><button id="ldMenu" type="button" class="btn btn-sec">Выйти в меню</button><button id="ldNext" type="button" class="btn btn-primary">Дальше<kbd>Пробел</kbd></button></div>
+    </div>
+    <!-- дуэль: ты загрузился, соперник ещё нет -->
+    <div id="ldDW" hidden>
+      <div class="ldpl">
+        <div class="ldp ok"><span class="ico" aria-hidden="true"><i data-i="check" data-s="20"></i></span><div class="pn"><b>Ты</b><span>Локация загружена</span></div></div>
+        <div class="ldp"><span class="ico" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#F3DCCB" stroke-width="2.5"/><path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="#C2570C" stroke-width="2.5" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.9s" repeatCount="indefinite"/></path></svg></span>
+          <div class="pn"><b id="ldDWn">Соперник</b><span>Ещё загружает…</span></div></div>
+      </div>
+      <div class="lt"><h1 class="h1">Ты готов, ждём соперника</h1><p class="p" style="text-wrap: pretty">Раунд начнётся, когда он тоже загрузит локацию — не дольше 2 минут. Таймер пока стоит.</p></div>
+      <div class="cd gray"><div class="bar"><i id="ldDWbar"></i></div><div class="cdrow"><span>Начнём без него через</span><b id="ldDWt">2:00</b></div></div>
+    </div>
+    <!-- дуэль: локация не загрузилась, пробуем ещё раз -->
+    <div id="ldDE" hidden>
+      <div class="ldwarn"><i data-i="retry" data-s="28"></i></div>
+      <div class="lt" role="alert"><h1 class="h1">Локация не загрузилась — попробуем ещё раз</h1><p class="p">Это тот же раунд и та же точка. Если соперник уже загрузился, таймер раунда идёт.</p></div>
+      <div id="ldDEpeer" class="ldpeer" hidden><i data-i="clock" data-s="16"></i><span><span id="ldDEn">Соперник</span> уже играет · осталось <span id="ldDEt">0:00</span></span></div>
+      <div class="cd"><div class="bar"><i id="ldDEbar"></i></div><div id="ldDEtxt">Повтор через 3 с</div></div>
+    </div>
+  </div>
+  <div class="esc"><kbd>Esc</kbd><span id="escT">выйти в меню</span></div>
+</div>
+
+<!-- ======== лобби дуэли ======== -->
+<div id="lobby" class="screen" hidden>
+  <div class="bgmap" aria-hidden="true"></div><div class="bgveil" aria-hidden="true"></div>
+  <section class="card lobcard" aria-labelledby="lobT">
+    <div id="lobHand" class="lobhand" role="status" hidden></div>
+    <div class="lobhd"><div class="kicker opp"><i data-i="swords" data-s="16"></i>Дуэль</div><h1 id="lobT" class="h2 lobt" role="status">Подключаемся…</h1></div>
+    <div id="lobInv" class="lobinv" hidden><div><div class="lobcap">Код приглашения</div><div id="lobCode" class="lobcode"></div></div>
+      <button id="lobCopy" type="button" class="lobcopy"><i data-i="copy" data-s="18"></i>Скопировать ссылку</button></div>
+    <div id="lobPls" class="lobpls"></div>
+    <div class="row"><div><div id="timeL" class="lbl">Время на раунд</div><div id="lobRO" class="lobro" hidden><i data-i="lock" data-s="14"></i>Меняет создатель</div></div>
+      <div id="lobTime" class="seg" role="radiogroup" aria-labelledby="timeL">
+        <button type="button" role="radio" data-v="60">1 мин</button><button type="button" role="radio" data-v="90">1,5 мин</button><button type="button" role="radio" data-v="120">2 мин</button><button type="button" role="radio" data-v="180">3 мин</button></div></div>
+    <div id="lobChips" class="chips"></div>
+    <div id="lobErr" class="lobalert" role="alert" hidden><i data-i="warn" data-s="20"></i><span>Под такие настройки сейчас нет ни одной локации. Выйди и отметь больше уровней сложности.</span></div>
+    <div class="lobfoot"><button id="lobLeave" type="button" class="btn btn-sec"><i data-i="exit" data-s="18"></i>Выйти</button>
+      <div class="lobgo"><span id="lobNote" class="lobnote" hidden>Начать можно, когда соперник зайдёт</span>
+        <button id="lobStart" type="button" class="btn btn-primary btn-l">Начать<kbd>Пробел</kbd></button></div>
+      <div id="lobWait" class="lobwait" role="status" hidden></div></div>
+  </section>
+</div>
+
+<!-- ======== HUD ======== -->
+<div id="bar" class="glass" role="status" aria-label="Ход игры" hidden>
+  <div class="st"><span class="cap">Раунд</span><b><span id="rnd">1</span><span class="of"> / <span id="rndOf">5</span></span></b></div>
+  <div class="sep"></div>
+  <div class="st"><span class="cap">Очки</span><b id="tot">0</b></div>
+  <!-- дуэль: таймер раунда и соперник (галочка — уже ответил) -->
+  <div class="sep dn tmx" hidden></div>
+  <div id="tmBox" class="st tm dn tmx" hidden><span class="cap">Время</span><b id="tm">—</b><div id="tmPr" class="tmpr" role="progressbar" aria-label="Осталось времени" aria-valuemin="0" aria-valuemax="90" aria-valuenow="0"><i id="tmFill"></i></div></div>
+  <div class="sep dn" hidden></div>
+  <div id="oppBox" class="st opp dn" hidden><span class="oav" aria-hidden="true"><span id="oppIn">С</span><span id="oppOk" class="ook" hidden><i data-i="check" data-s="9"></i></span></span>
+    <div class="ot"><span id="oppName" class="cap">Соперник</span><b><span id="oppNm" class="onm"></span><span id="oppTot" class="otot">0</span></b></div></div>
+  <div class="sep sep2"></div>
+  <div id="where" class="where"></div>
+</div>
+<div id="back" role="status" hidden><span><b>Ты отошёл от места старта.</b> Отмечай на карте, где стоял в начале раунда.</span><button id="backBtn" type="button" class="btn btn-primary">К старту<kbd>R</kbd></button></div>
+<button id="exit" type="button" class="glass hudbtn" aria-label="Выйти в меню" title="Выйти в меню (Esc)" hidden><i data-i="exit" data-s="20"></i></button>
+<div id="hint" class="glass" hidden>
+  <span><i data-i="mouse"></i>Вращать</span>
+  <span><i data-i="wheel"></i>Колесо — ближе</span>
+  <span class="walk"><kbd>WASD</kbd>идти</span>
+  <span class="walk"><kbd>Shift</kbd>быстрее</span>
+  <span><kbd>M</kbd>карта</span>
+  <span><kbd>Пробел</kbd>ответ</span>
+  <button id="hintHide" type="button" class="icon-btn" aria-label="Свернуть подсказку" aria-expanded="true"><i data-i="chevDown"></i></button>
+</div>
+<button id="hintShow" type="button" class="glass hudbtn" aria-label="Показать управление" aria-expanded="false" title="Управление" hidden><i data-i="keyboard" data-s="20"></i></button>
+
+<section id="panel" class="glass" aria-label="Карта" data-mode="collapsed" hidden>
+  <div id="last10" role="status" hidden><i data-i="clock" data-s="18"></i><span>Через <span id="last10t">0 с</span> отметка уйдёт сама. Без отметки — 0 очков</span></div>
+  <header id="phead">
+    <div id="hNamed" class="hn"><i data-i="loc" data-s="18" class="acc"></i><span id="hName" class="dname"></span><span id="hLv" class="lv"></span></div>
+    <div id="hTabs" class="seg tabs" role="radiogroup" aria-label="Как выбрать локацию">
+      <button type="button" role="radio" data-tab="world"><i data-i="globe"></i>Карта мира</button>
+      <button type="button" role="radio" data-tab="search"><i data-i="search"></i>Поиск<span class="cnt">подземелья</span></button>
+    </div>
+    <div id="hChosen" class="hn">
+      <button id="toWorld" type="button" class="btn btn-sec sm"><i data-i="globe"></i>Карта мира</button>
+      <button id="locSel" type="button" class="sel" aria-haspopup="listbox" aria-expanded="false" title="Сменить локацию"><span id="selName" class="dname"></span><span id="selLv" class="lv"></span><i data-i="chevDown"></i></button>
+    </div>
+    <button id="pinBtn" type="button" class="icon-btn" aria-pressed="false" aria-label="Закрепить развёрнутую карту" title="Закрепить: карта не свернётся (M)"><i data-i="pinIt"></i></button>
+    <button id="colBtn" type="button" class="icon-btn" aria-label="Свернуть карту" title="Свернуть карту"><i data-i="minimize"></i></button>
+  </header>
+  <div id="mapwrap">
+    <canvas id="map"></canvas>
+    <div id="world" hidden></div>
+    <div id="worldUi" hidden>
+      <span class="tag"><i class="dimsw"></i>Не участвует в этой игре</span>
+      <button id="toSearch" type="button" class="btn btn-sec sm"><i data-i="dungeon"></i>Подземелья и прочее — в поиске</button>
+    </div>
+    <div id="search" hidden>
+      <label class="q"><span class="vh">Название локации</span><i data-i="search" data-s="18"></i>
+        <input id="q" type="search" role="combobox" aria-expanded="true" aria-controls="qList" aria-autocomplete="list" placeholder="Название локации" autocomplete="off" spellcheck="false">
+        <span class="qk"><kbd>Esc</kbd>очистить</span></label>
+      <div id="qList" role="listbox" aria-label="Найденные локации"></div>
+    </div>
+    <div id="chip" class="tag" hidden></div>
+    <div id="zoom" class="zoom" hidden>
+      <button type="button" data-z="in" aria-label="Приблизить"><i data-i="plus"></i></button><hr>
+      <button type="button" data-z="out" aria-label="Отдалить"><i data-i="minus"></i></button><hr>
+      <button type="button" data-z="fit" aria-label="Показать всю карту"><i data-i="fit"></i></button>
+    </div>
+    <div id="scale" class="scale" hidden><i id="scaleBar"></i><span id="scaleTxt"></span></div>
+    <div id="dist" class="dist" hidden></div>
+    <div id="legend" class="legend" hidden><span id="lgMine"><i class="dot" style="--c: var(--rq-accent)"></i>Твоя отметка</span><span><i class="dot" style="--c: var(--rq-success)"></i><span id="lgReal">Где ты стоял</span></span><span id="lgOpp" hidden><i class="dia" style="--c: var(--rq-opp)"></i><span id="lgOppN">Соперник</span></span></div>
+    <div id="colHint" class="colhint" hidden><span class="tag"><i data-i="expand" data-s="14"></i>Наведи, чтобы развернуть</span><kbd>M</kbd></div>
+    <div id="sentVeil" hidden><div><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0"><circle cx="12" cy="12" r="9" fill="none" stroke="#F3DCCB" stroke-width="3"/><path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="#C2570C" stroke-width="3" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.9s" repeatCount="indefinite"/></path></svg><span id="sentTxt">Ответ принят — ждём соперника</span></div></div>
+  </div>
+  <div id="menu" role="listbox" aria-label="Сменить локацию" hidden></div>
+  <footer id="pfoot"><div id="phint"></div><button id="guess" type="button" class="btn btn-primary" disabled>Угадать<kbd>Пробел</kbd></button></footer>
+  <div id="pres" hidden>
+    <div class="sc"><div id="pScore" class="big">0</div><div id="pBadge" class="qbadge"></div></div>
+    <div class="vsep"></div>
+    <div class="rl"><div id="pLine"></div><div class="rs"><div class="bar"><i id="pBar"></i></div><span id="pSub"></span></div></div>
+    <!-- дуэль: «Ты» / итог раунда / соперник (заполняет showResult) -->
+    <div id="pdMe" class="pd pd-side"></div><div id="pdMid" class="pd pd-mid"></div><div id="pdOpp" class="pd pd-side pd-r"></div>
+    <div class="nxw"><button id="next" type="button" class="btn btn-primary btn-l"><svg id="nxSpin" class="spin" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" hidden><circle cx="12" cy="12" r="9" fill="none" stroke="#B9C6D6" stroke-width="2.5"/><path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span id="nextL">Следующий раунд</span><kbd id="nextK">Пробел</kbd></button>
+      <div id="pdWait" class="pdwait" hidden><div class="bar"><i id="pdWaitBar"></i></div><span id="pdWaitTx"></span></div></div>
+  </div>
+</section>
+
+<!-- ======== итоги ======== -->
+<div id="final" class="screen" hidden>
+  <section id="sfCard" class="card fcard" aria-labelledby="finTitle">
+    <div class="fhead">
+      <div><div class="ftrow"><h1 id="finTitle" class="h2">Итоги игры</h1><span id="finDate" class="dpill" hidden><i data-i="calendar" data-s="14"></i><span></span></span></div><div class="tot"><span id="finTot" class="huge">0</span><span id="finMax" class="of"></span></div></div>
+      <div class="frec"><div id="finBadge" class="rbadge"><i data-i="trophy" data-s="18"></i><span></span></div><div id="finRec" class="small"></div>
+        <div id="finGuest" class="gnote" hidden><i data-i="info" data-s="18"></i><span>Гости не попадают в таблицу — <a id="finProf" role="button" tabindex="0">привяжи вход в профиле</a></span></div></div>
+    </div>
+    <div class="bar lg"><i id="finBar"></i></div>
+    <div class="tw"><table id="finTab">
+      <thead><tr><th scope="col">№</th><th scope="col">Локация</th><th scope="col">Промах</th><th id="thOpp" scope="col" hidden>Соперник</th><th scope="col">Очки</th></tr></thead>
+      <tbody id="finRows"></tbody>
+    </table></div>
+    <div class="ffoot"><div id="finChips" class="chips"></div>
+      <div class="btns"><button id="toSettings" type="button" class="btn btn-sec">Настройки</button><button id="finBoard" type="button" class="btn btn-primary btn-l" hidden>Таблица дня<kbd>Пробел</kbd></button>
+        <button id="again" type="button" class="btn btn-primary btn-l"><span id="againL">Ещё раз</span><kbd>Пробел</kbd></button></div></div>
+  </section>
+  <!-- итоги дуэли: заполняет renderDuelFinal -->
+  <section id="dfCard" class="card fcard dfc" aria-labelledby="dfTitle" hidden>
+    <div class="dfh"><div class="dfh1"><h1 id="dfTitle" class="h2 dft">Итоги дуэли</h1><span id="dfWin" class="rbadge" hidden><i data-i="trophy" data-s="18"></i>Дуэль твоя</span></div><div id="dfKick" class="dfk"></div></div>
+    <div id="dfVs" class="dfvs"></div>
+    <div id="dfRate"></div>
+    <div class="tw"><table id="dfTab">
+      <thead><tr><th scope="col">№</th><th scope="col">Локация</th><th scope="col">Твой промах</th><th scope="col">Соперник</th><th scope="col">Ты</th></tr></thead>
+      <tbody id="dfRows"></tbody>
+    </table></div>
+    <div class="dfleg"><span><i style="--c: var(--rq-accent)"></i>раунд взял ты</span><span><i style="--c: var(--rq-opp)"></i>раунд взял соперник</span></div>
+    <div class="ffoot"><div id="dfChips" class="chips"></div>
+      <div class="btns"><button id="dfMenu" type="button" class="btn btn-sec btn-l">В меню</button><button id="rmBtn" type="button" class="btn btn-primary btn-l"></button></div></div>
+  </section>
+</div>
+
+<dialog id="quit" aria-labelledby="quitT">
+  <h2 id="quitT" class="h2">Выйти в меню?</h2>
+  <p id="quitP" class="p">Очки этой игры не сохранятся.</p>
+  <div class="qbtns"><button id="quitNo" type="button" class="btn btn-sec" autofocus>Остаться<kbd>Esc</kbd></button><button id="quitYes" type="button" class="btn btn-primary">Выйти</button></div>
+</dialog>
+
+<!-- вход: Telegram и VK ID активны, когда настроены на сервере; тестовый вход по нику — только локально -->
+<dialog id="login" class="dlg lg" aria-labelledby="loginT">
+  <div class="lg-head">
+    <div id="loginInv" class="lg-inv" hidden><i id="loginInvI" aria-hidden="true"></i><span id="loginInvT"></span></div>
+    <h2 id="loginT" class="lg-title">Вход</h2>
+    <p id="loginWhy" class="lg-why"></p>
+  </div>
+  <div class="lg-btns">
+    <div id="tgRow" class="lg-row">
+      <button id="tgBtn" type="button" class="lg-b tg soon" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.5 4.3L2.9 11.5c-1 .4-1 1.6 0 1.9l4.6 1.5 1.8 5.6c.2.7 1.1.9 1.6.4l2.6-2.4 4.6 3.4c.6.4 1.4.1 1.6-.6l3.2-15.4c.2-.9-.6-1.6-1.4-1.4zM9.6 14.4l8.6-7.6-6.8 8.8-.3 3.2-1.5-4.4z"/></svg>Войти через Telegram</button>
+      <span id="tgSoon" class="lg-soon">скоро</span>
+    </div>
+    <div id="tgWait" class="lg-wait" role="status" hidden>
+      <div class="lg-wait-t"><span id="tgSpin" style="display: contents"></span>Ждём подтверждения в Telegram</div>
+      <p>В чате с ботом <b id="tgBotName"></b> нажми «Начать», затем «Подтвердить вход» — сайт войдёт сам. Telegram не открылся? <a id="tgAgain" target="_blank" rel="noopener">Открыть ссылку ещё раз</a></p>
+      <button id="tgAlt" type="button" class="lg-alt">Нет Telegram на этом устройстве — войти по номеру телефона</button>
+    </div>
+    <div class="lg-row">
+      <button id="vkBtn" type="button" class="lg-b vk soon" disabled><span id="vkIn" style="display: contents"><i aria-hidden="true">VK</i>Войти с VK ID</span></button>
+      <span id="vkSoon" class="lg-soon">скоро</span>
+    </div>
+    <div id="loginErr" class="lg-err" role="alert" hidden><i data-i="errC" data-s="18"></i><span id="loginErrT"></span></div>
+    <form id="devF" class="join lg-dev" hidden><input id="devName" class="inp" placeholder="Ник для тестового входа" maxlength="24" autocomplete="off"><button type="submit" class="btn btn-sec">Войти</button></form>
+  </div>
+  <div id="guestBox" class="lg-guest">
+    <div class="or">или</div>
+    <button id="guestBtn" type="button" class="btn btn-primary" autofocus>Играть гостем<kbd>Пробел</kbd></button>
+    <p>Гость играет во всё, но не попадает в таблицы и не меняет рейтинг. Вход можно привязать позже — очки останутся.</p>
+  </div>
+  <button id="loginNo" type="button" class="btn btn-sec lg-cancel">Отмена</button>
+</dialog>
+
+<dialog id="prof" class="dlg pf" aria-labelledby="profT">
+  <div class="pf-head">
+    <span id="profAv" class="pf-av" aria-hidden="true"></span>
+    <div class="pf-ht"><h2 id="profT" class="pf-title">Профиль</h2><span id="profSub"></span></div>
+    <button id="profX" type="button" class="pf-x" aria-label="Закрыть"><i data-i="close" data-s="20"></i></button>
+  </div>
+  <form id="nameF" class="pf-name"><label for="nameIn">Имя в игре</label>
+    <div class="join"><input id="nameIn" class="inp" type="text" minlength="2" maxlength="24" autocomplete="off" aria-describedby="nameHint"><button type="submit" class="btn btn-sec">Сохранить</button></div>
+    <div id="nameHint" class="pf-hint">От 2 до 24 символов. Имена могут повторяться.</div></form>
+  <div id="profErr" class="err" role="alert" hidden></div>
+  <div id="profGuest" class="pf-guest" hidden>
+    <div><i data-i="warn" data-s="20"></i><span>В таблицы не попадаешь. Если выйти из профиля, вернуться в него будет нельзя.</span></div>
+    <button id="profLink" type="button" class="btn btn-primary"><i data-i="link" data-s="18"></i>Привязать Telegram или VK</button>
+  </div>
+  <div id="profUser" hidden>
+    <div class="pf-stats">
+      <div><span>Рейтинг</span><b id="pRate"></b></div>
+      <div><span>Дуэлей</span><b id="pDuels"></b></div>
+      <div><span>Побед</span><b id="pWins"></b></div>
+    </div>
+    <div class="pf-links" style="margin-top: 24px"><div>Вход</div><div id="pLinks" class="pf-links"></div></div>
+  </div>
+  <div id="profExit" class="pf-exit" role="alertdialog" aria-labelledby="exitQ" hidden>
+    <div><b id="exitQ">Выйти из профиля гостя?</b><p>Вернуться в него будет нельзя: имя, сыгранные дуэли и начатое задание дня пропадут.</p></div>
+    <div class="row2"><button id="exitNo" type="button" class="btn btn-sec">Остаться</button><button id="exitYes" type="button" class="btn btn-danger">Выйти навсегда</button></div>
+  </div>
+  <div id="profBar" class="pf-bar"><button id="logoutBtn" type="button" class="pf-out"><i data-i="exit" data-s="18"></i>Выйти из профиля</button><button id="profNo" type="button" class="btn btn-primary">Готово</button></div>
+</dialog>
+
+<dialog id="board" class="dlg bd" aria-labelledby="boardT">
+  <div class="bd-head"><h2 id="boardT">Таблицы</h2>
+    <div id="bTabs" class="bd-tabs" role="tablist" aria-label="Какая таблица"><button type="button" role="tab" data-b="day">Задание дня</button><button type="button" role="tab" data-b="top">Дуэли</button></div>
+    <button id="boardNo" type="button" class="pf-x" aria-label="Закрыть"><i data-i="close" data-s="20"></i></button></div>
+  <div id="bSub" class="bd-sub"></div>
+  <div id="bEmpty" class="bd-empty" hidden><i aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></i><b id="bEmptyT"></b><span id="bEmptyS"></span></div>
+  <div id="bList" class="bd-list" hidden>
+    <div id="bHead" class="bd-row bd-hd"></div>
+    <div id="bRows" class="bd-rows" role="table"></div>
+    <div id="bOut" hidden></div>
+  </div>
+  <div class="bd-foot"><i data-i="info" data-s="16"></i><span id="bFoot"></span></div>
+</dialog>
+
+<div id="netMsg" class="glass" role="status" hidden></div>
+
+<script type="module">
+import { locGeo, walkable, loadAdmin, rateOf, AXES } from './calib.js';
+import { warmLoc } from './locfiles.js';
+import { worldPicker } from './worldpick.js';
+import { pickSpot, placeSpot } from './spot.js';
+import { Net } from './online.js';
+
+const $ = id => document.getElementById(id);
+// иконки — обводка 1.75 в квадрате 24 (как в макете); <i data-i="имя" data-s="размер"> заменяется на <svg>
+const ICONS = {
+  loc: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  exit: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11"/>',
+  calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  crown: '<path d="M3 8l4 4 5-7 5 7 4-4-2 11H5L3 8z"/>',
+  trend: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
+  mouse: '<rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 3v6M7 9h10"/>',
+  wheel: '<rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 6v4"/>',
+  keyboard: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',
+  chevDown: '<path d="M6 9l6 6 6-6"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
+  pinIt: '<path d="M9 4h6l-1 6 4 4H6l4-4-1-6zM12 14v6"/>',
+  minimize: '<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>',
+  expand: '<path d="M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
+  fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  check: '<path d="M5 12l5 5 9-10"/>',
+  warn: '<path d="M12 4l9 16H3L12 4z"/><path d="M12 10v4M12 17h.01"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0V4z"/><path d="M8 6H5v1a3 3 0 0 0 3 3M16 6h3v1a3 3 0 0 1-3 3M12 13v4M8 20h8"/>',
+  bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  okCircle: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+  xCircle: '<circle cx="12" cy="12" r="9"/><path d="M8 8l8 8M16 8l-8 8"/>',
+  dungeon: '<path d="M4 20V10a8 8 0 0 1 16 0v10M3 20h18M9 20v-5a3 3 0 0 1 6 0v5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  // дуэль: лобби, загрузка, раунд
+  swords: '<path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M9.5 17.5L21 6V3h-3L6.5 14.5M11 19l-6-6M8 16l-4 4"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+  retry: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+  clock: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>',
+};
+// вращающийся индикатор (SMIL, как в макетах); c — цвет дуги, t — цвет кольца
+const dsSpin = (s = 18, c = '#1A66D6', t = '#DCE7F5', w = 2.5) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0"><circle cx="12" cy="12" r="9" fill="none" stroke="${t}" stroke-width="${w}"/><path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.9s" repeatCount="indefinite"/></path></svg>`;
+// иконки онлайн-части (старт, вход, профиль, таблицы, сообщение сверху)
+Object.assign(ICONS, {
+  login: '<path d="M14 4h5v16h-5M10 8l4 4-4 4M14 12H3"/>',
+  cal: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  swords: '<path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M9.5 17.5L21 6V3h-3L6.5 14.5M11 19l-6-6M8 16l-4 4M5 21l-2-2"/>',
+  rate: '<path d="M4 20L20 4M14 4h6v6M4 4l6 6M4 4v4M4 4h4"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  cloudOff: '<path d="M3 3l18 18M8.5 8.6A5 5 0 0 0 6 18h11M19.6 16.4A4 4 0 0 0 17 9h-.5A6 6 0 0 0 10 4.4"/>',
+  errC: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  tab: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18"/>',
+});
+// крутилка (SMIL, как в макете); цвет — currentColor
+const spinner = (s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="2.5"/><path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur=".9s" repeatCount="indefinite"/></path></svg>`;
+const icon = (n, s = 16, cls = '') => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${cls ? ` class="${cls}"` : ''}>${ICONS[n]}</svg>`;
+for (const el of document.querySelectorAll('i[data-i]')) el.outerHTML = icon(el.dataset.i, +el.dataset.s || 16, el.className);
+for (const el of document.querySelectorAll('button[data-i]')) el.innerHTML = icon(el.dataset.i);
+
+const fmtN = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+const dec = x => x.toFixed(1).replace('.', ',');
+const plural = (n, f) => { const a = n % 10, b = n % 100; return f[a === 1 && b !== 11 ? 0 : a >= 2 && a <= 4 && (b < 12 || b > 14) ? 1 : 2]; };
+const LOCS = ['локация', 'локации', 'локаций'];
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const lvTxt = l => !l?.lv ? '' : +l.lv[1] ? `ур. ${l.lv[0]}–${l.lv[1]}` : +l.lv[0] ? `ур. ${l.lv[0]}+` : '';
+const missTxt = d => `${Math.round(d)} ед. · ${dec(d / 16)} тайла`;
+const qual = pts => pts >= 3000 ? ['Отлично!', 'q-ok'] : pts >= 1000 ? ['Неплохо', 'q-warn'] : ['Мимо', 'q-bad'];
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { } };
+const tok = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const C = { mapBg: tok('--rq-map-bg'), text: tok('--rq-text'), accent: tok('--rq-accent'), ok: tok('--rq-success'), opp: tok('--rq-opp'), oppInk: tok('--rq-opp-ink') };
+const FONT = 'Manrope, "Segoe UI", system-ui, sans-serif';
+
+// крошечные комнаты (меньше 8 тайлов по большей стороне) не берём — там нечего угадывать.
+// Сложность из админки (admin.html): у локации две оценки 1..3 — n «узнать локацию», p «найти место»; исключённые не берём
+const ADMIN = await loadAdmin();
+const rate = l => rateOf(ADMIN, l.id);
+const POOL = (window.RQ_LOCS || []).filter(l => l.map && l.minimap && l.bound && Math.max(l.bound[2] - l.bound[0], l.bound[3] - l.bound[1]) >= 8 && !rate(l).off);
+const byId = new Map(POOL.map(l => [String(l.id), l]));
+const WORLD_IDS = new Set((window.RQ_WORLD?.regions || []).map(r => String(r.id)));
+
+// ---------- настройки (стартовый экран) ----------
+// уровни — строка из цифр по возрастанию («123»); ключи localStorage прежние: rqgeo:oRounds/oHard/oN/oP/oWalk
+const S = { rounds: lsGet('rqgeo:oRounds') || '5', hard: lsGet('rqgeo:oHard') === '1', walk: lsGet('rqgeo:oWalk') !== '0',
+  n: lsGet('rqgeo:oN') ?? '123', p: lsGet('rqgeo:oP') ?? '123' };
+if (!['3', '5', '10'].includes(S.rounds)) S.rounds = '5';
+const save = () => { lsSet('rqgeo:oRounds', S.rounds); lsSet('rqgeo:oHard', S.hard ? '1' : '0'); lsSet('rqgeo:oWalk', S.walk ? '1' : '0'); lsSet('rqgeo:oN', S.n); lsSet('rqgeo:oP', S.p); };
+const pick = (n, p, hard) => POOL.filter(l => { const r = rate(l); return p.includes(r.p) && (!hard || n.includes(r.n)); });
+const roundPool = () => pick(S.n, S.p, S.hard);
+const toggleLv = (s, v) => [...'123'].filter(x => x === v ? !s.includes(x) : s.includes(x)).join('');
+const setOf = s => `p${s.p}` + (s.hard ? `n${s.n}` : '');
+const bestKey = (set, rounds, hard, walk) => `rqgeo:best2:${set}:${rounds}:${hard ? 1 : 0}:${walk ? 1 : 0}`;
+// пояснение под названием уровня
+const SUB = { n: ['известные зоны', 'похожие места', 'редкие закоулки'], p: ['яркие ориентиры', 'надо осмотреться', 'почти без ориентиров'] };
+for (const ax of ['n', 'p']) if (!S[ax]) S[ax] = '123';   // пустой набор уровней (из старых настроек) не бывает
+let FIX = null, WARN = null;
+for (const ax of ['n', 'p']) {
+  const box = $('o' + ax.toUpperCase());
+  box.innerHTML = AXES[ax].lv.map((t, i) => `<button type="button" class="lvc" role="checkbox" data-v="${i + 1}"><span class="box">${icon('check', 12).replace('stroke-width="1.75"', 'stroke-width="3.5"')}</span>`
+    + `<span class="tx"><b>${cap(t)}</b><span>${SUB[ax][i]}</span></span><span class="cnt"></span></button>`).join('');
+  box.onclick = e => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    const next = toggleLv(S[ax], b.dataset.v);
+    if (!next) { WARN = ax; renderStart(); return; }   // последний отмеченный уровень снять нельзя
+    S[ax] = next; WARN = null; save(); renderStart();
+  };
+}
+function renderStart() {
+  for (const b of $('oRounds').children) b.setAttribute('aria-checked', b.dataset.v === S.rounds);
+  $('oHard').setAttribute('aria-checked', S.hard); $('oWalk').setAttribute('aria-checked', S.walk);
+  $('guessDesc').textContent = S.hard ? 'Сначала определи, что это за локация, потом — точку на её карте.' : 'Локацию назовём сами — останется найти точку на её карте.';
+  $('walkOn').hidden = !S.walk; $('walkOff').hidden = S.walk;
+  // число на уровне — сколько локаций подойдёт с этим уровнем при текущем выборе по другой оси
+  for (const ax of ['n', 'p']) for (const b of $('o' + ax.toUpperCase()).children) {
+    const v = b.dataset.v, dis = ax === 'n' && !S.hard;
+    b.disabled = dis; b.setAttribute('aria-checked', !dis && S[ax].includes(v));
+    b.querySelector('.cnt').textContent = dis ? '—' : (ax === 'n' ? pick(v, S.p, true) : pick(S.n, v, S.hard)).length;
+  }
+  $('axNl').classList.toggle('off', !S.hard); $('nLock').hidden = S.hard;
+  $('oNw').hidden = WARN !== 'n' || !S.hard; $('oPw').hidden = WARN !== 'p';
+  const n = roundPool().length;
+  FIX = null;   // пусто — подсказать один уровень, который добавить, чтобы подошло больше всего локаций
+  if (POOL.length && !n) for (const ax of S.hard ? ['n', 'p'] : ['p']) for (const v of '123') if (!S[ax].includes(v)) {
+    const k = (ax === 'n' ? pick(S.n + v, S.p, true) : pick(S.n, S.p + v, S.hard)).length;
+    if (k && (!FIX || k > FIX.k)) FIX = { ax, v, k };
+  }
+  $('empty').hidden = n > 0;
+  const lvName = f => cap(AXES[f.ax].lv[f.v - 1]);
+  $('emptyTxt').textContent = !POOL.length ? 'Нет выгруженных локаций с картами — запусти «Экспорт локаций.bat» и перезагрузи страницу.'
+    : 'Под такие условия не подходит ни одна локация.' + (FIX ? ` Добавь «${lvName(FIX)}» в «${AXES[FIX.ax].title}» — тогда подойдёт ${FIX.k} ${plural(FIX.k, LOCS)}.` : '');
+  $('emptyFix').hidden = !FIX; if (FIX) $('emptyFix').textContent = `Добавить «${lvName(FIX)}»`;
+  $('sum').className = 'sumt' + (n ? '' : ' bad');
+  $('sum').innerHTML = icon(n ? 'okCircle' : 'xCircle', 20) + `<span>Подходит ${n} ${plural(n, LOCS)}</span>`;
+  const best = +(lsGet(bestKey(setOf(S), S.rounds, S.hard, S.walk)) || 0);
+  $('rec').textContent = best ? `Рекорд для этих настроек — ${fmtN(best)}` : 'Рекорда для этих настроек пока нет';
+  $('play').disabled = !n;
+}
+$('oRounds').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.rounds = b.dataset.v; save(); renderStart(); };
+$('oHard').onclick = $('nOn').onclick = () => { S.hard = !S.hard; save(); renderStart(); };
+$('oWalk').onclick = () => { S.walk = !S.walk; save(); renderStart(); };
+for (const t of document.querySelectorAll('[data-for]')) t.onclick = () => $(t.dataset.for).click();
+$('emptyFix').onclick = () => { if (!FIX) return; if (FIX.ax === 'n') S.hard = true; S[FIX.ax] = toggleLv(S[FIX.ax], FIX.v); save(); renderStart(); };
+$('play').onclick = () => startGame();
+renderStart();
+
+// ---------- состояние игры ----------
+// mode: 'solo' — одиночная игра (раунды и очки в браузере), 'daily' — задание дня, 'duel' — дуэль (раунды и очки — на сервере)
+let G = null;   // { mode, rounds, hard, walk, n, p, set, pool, ids, i, total, log: [], order: [] }
+let R = null;   // текущий раунд: { i, loc, geo, rq, win, spot, guess: {loc, x, y} | null, sent, done, opp, recent: [id] }
+const P = { mode: 'collapsed', view: 'loc', pinned: false, menu: false, t: 0 };   // панель карты
+let HINT = lsGet('rqgeo:hint') !== '0';
+const TIPS = [
+  'Смотри на цвет земли и деревьев: у каждой зоны своя палитра. А ещё покрути камеру — сзади может быть ориентир.',
+  'Колесо мыши над картой — масштаб, перетаскивание — сдвиг. Отметку можно переставлять сколько угодно, пока не нажал «Угадать».',
+  'До 5 000 очков за раунд. Промах считается относительно размера локации: в маленькой комнате пара тайлов стоит дороже, чем в поле.',
+  'Карту можно закрепить развёрнутой — кнопкой в её шапке или клавишей M.',
+];
+const TIP_GUESS = 'Подземелий на карте мира нет — ищи их по названию во вкладке «Поиск».';
+const TIP_WALK = 'WASD — пройтись и осмотреться, с Shift быстрее. Иногда пара шагов открывает знакомый вид.';
+const screen = () => !$('start').hidden ? 'start' : !$('lobby').hidden ? 'lobby' : !$('loading').hidden ? ($('ldErr').hidden ? 'loading' : 'error') : !$('final').hidden ? 'final' : G && R ? 'game' : 'none';
+
+function startGame() {
+  const src = roundPool(); if (!src.length) return;
+  const n = +S.rounds, order = [];
+  while (order.length < n) order.push(...[...src].sort(() => Math.random() - 0.5));   // без повторов, пока не кончатся
+  // set — набор условий для рекорда: уровни «найти место» и (если угадываешь локацию) «узнать локацию»
+  beginG({ mode: 'solo', set: setOf(S), rounds: n, hard: S.hard, walk: S.walk, n: S.n, p: S.p, pool: src, ids: new Set(src.map(l => String(l.id))),
+    i: 0, total: 0, log: [], order: order.slice(0, n) });
+  nextRound();
+}
+// новая партия любого режима: экраны, подсказки, поиск по локациям этой партии
+function beginG(g) {
+  G = g;
+  for (const id of ['start', 'final', 'lobby', 'veil']) $(id).hidden = true;
+  for (const el of document.querySelectorAll('#hint .walk')) el.hidden = !G.walk;
+  for (const el of document.querySelectorAll('#bar .dn')) el.hidden = G.mode !== 'duel';
+  $('rndOf').textContent = G.rounds; $('tot').textContent = fmtN(G.total);
+  buildSearch(); WP?.refresh();
+}
+
+// загрузка локации во фрейм вьюера (?geo — без панели, с ограниченной камерой); фрейм каждый раунд новый —
+// так освобождается память WebGL от прошлой локации
+function loadView(id) {
+  return new Promise((resolve, reject) => {
+    const old = $('view'), fr = document.createElement('iframe'); fr.id = 'view'; fr.title = '3D-вид';
+    const t = setTimeout(() => { removeEventListener('message', h); reject(new Error('локация не загрузилась за 3 минуты')); }, 180000);
+    const h = e => {
+      if (e.source !== fr.contentWindow) return;
+      const done = e.data?.rq === 'ready' || e.data?.rq === 'error';
+      if (!done) return;
+      clearTimeout(t); removeEventListener('message', h);
+      // ошибка загрузки — сразу другая локация, а не ожидание таймаута
+      if (e.data.rq === 'ready') resolve(fr.contentWindow); else reject(new Error('локация не загрузилась: ' + e.data.msg));
+    };
+    addEventListener('message', h);
+    fr.src = `index.html?geo&loc=${id}`; old.replaceWith(fr);
+  });
+}
+
+
+// раунд: solo — следующая локация из G.order и случайная точка (pickSpot); daily — раунд с сервера;
+// duel — G.cur из состояния комнаты. Точку сервера ставит placeSpot — вид как у всех.
+let LT = 0;   // номер загрузки: старая, если началась новая
+async function nextRound() {
+  if (G.mode === 'solo' && G.i >= G.rounds) return finish();
+  const g = G, lt = ++LT;
+  R = null; closeMenu();
+  $('panel').hidden = $('veil').hidden = true; hudVis();
+  $('bar').hidden = false; $('bar').classList.add('loading');
+  $('loading').hidden = false; $('ldBusy').hidden = false; $('ldErr').hidden = true; $('ldDW').hidden = $('ldDE').hidden = true;
+  const duel = G.mode === 'duel'; G.ldErr = false;
+  $('loading').classList.toggle('duel', duel); $('escT').textContent = duel ? 'выйти из дуэли' : 'выйти в меню';
+  if (duel) setLd('Переносим вас обоих в новое место', 'Точка и камера у вас одинаковые. Таймер включится, когда загрузитесь оба.');
+  else setLd('Переносим тебя в новое место', 'Загружаем геометрию и текстуры локации');
+  const kick = () => { $('rnd').textContent = G.i + 1; $('ldKick').textContent = `${G.mode === 'daily' ? 'Задание дня · ' : G.mode === 'duel' ? 'Дуэль · ' : ''}Раунд ${G.i + 1} из ${G.rounds}`; };
+  if (G.mode !== 'daily') kick(); else $('ldKick').textContent = 'Задание дня';
+  const tips = [...TIPS, ...(G.hard ? [TIP_GUESS] : []), ...(G.walk ? [TIP_WALK] : [])];
+  $('ldTip').textContent = tips[Math.floor(Math.random() * tips.length)];
+  const stale = () => G !== g || lt !== LT;
+  try {
+    let rd;
+    if (G.mode === 'daily') {
+      rd = await Net.daily.round(G.date); if (stale()) return;
+      if (rd.done) { G.done = true; return finish(); }
+      G.i = rd.i; G.total = rd.total; $('tot').textContent = fmtN(G.total); kick();
+    } else if (G.mode === 'duel') rd = G.cur;
+    else rd = { loc: G.order[G.i].id, spot: null };
+    const loc = byId.get(String(rd.loc));
+    if (!loc) throw new Error(`локации ${rd.loc} нет в этой версии игры — обнови страницу`);
+    const [win, geo] = await Promise.all([loadView(loc.id), locGeo(loc, ADMIN)]);
+    if (stale()) return;
+    const r = { i: G.i, loc, geo, rq: win.rq, win, spot: null, guess: null, sent: false, done: false, opp: null, recent: [] };
+    r.spot = rd.spot ? placeSpot(r.rq, rd.spot) : pickSpot(r.rq, geo, loc);
+    R = r;
+    if (G.walk) setupWalk(R);
+    win.addEventListener('keydown', onKey);
+  } catch (e) {
+    if (stale()) return;
+    console.error(e); return loadFailed(e);
+  }
+  if (G.mode === 'duel') return duelLoaded();   // раунд покажется, когда комната перейдёт к игре
+  showRound();
+}
+function setLd(h, p) { $('ldH').textContent = h; $('ldP').textContent = p; }
+function showRound() {
+  const g = G;
+  $('loading').hidden = true; $('bar').classList.remove('loading'); renderWhere();
+  P.pinned = false; P.view = G.hard ? 'world' : 'loc'; $('q').value = '';
+  M.id = null; M.img = null; WP?.setSelected(null);
+  $('panel').hidden = false; setMode('collapsed');
+  if (!G.hard) mapShow(String(R.loc.id));
+  R.win.focus();
+  if (G.mode === 'solo') warmNext(g);
+}
+// следующая локация — в кэш браузера, пока играешь эту: тогда следующий раунд грузится из кэша
+let warmCtl = null;
+function warmNext(g) {
+  warmCtl?.abort(); warmCtl = new AbortController();
+  const nx = g.order[g.i + 1];
+  if (nx) warmLoc(nx.id, { signal: warmCtl.signal }).catch(() => { });
+}
+// локация не загрузилась: через 3 с (или по «Дальше») этот же раунд — с другой локацией
+function loadFailed(e) {
+  const net = G.mode !== 'solo', duel = G.mode === 'duel';
+  $('ldBusy').hidden = true; $('ldDW').hidden = true;
+  if (duel) { G.ldErr = true; $('ldDE').hidden = false; renderDuelLoading(); }   // экран «попробуем ещё раз» — по макету
+  else {
+    $('ldErr').hidden = false; $('ldErrMsg').textContent = e.message;
+    $('ldErrP').textContent = !net ? 'Возьмём другую — этот раунд не засчитывается: ни очков, ни штрафа.' : 'Попробуем ещё раз — раунд тот же.';
+  }
+  const bar = $(duel ? 'ldDEbar' : 'cdBar'), txtEl = $(duel ? 'ldDEtxt' : 'cdTxt'); bar.style.transition = 'none'; bar.style.width = '0'; bar.offsetWidth;
+  bar.style.transition = 'width 3s linear'; bar.style.width = '100%';
+  const what = duel ? 'Повтор' : net ? 'Ещё попытка' : 'Другая локация';
+  let left = 3; txtEl.textContent = `${what} через ${left} с`;
+  G.tick = setInterval(() => { left--; txtEl.textContent = `${what} через ${Math.max(0, left)} с`; }, 1000);
+  G.retry = setTimeout(skipLoc, 3000);
+}
+// одиночная игра — другая локация; задание дня и дуэль — тот же раунд ещё раз
+function skipLoc() {
+  if (!G) return; clearTimeout(G.retry); clearInterval(G.tick);
+  if (G.mode === 'solo') G.order.splice(G.i, 1, G.pool[Math.floor(Math.random() * G.pool.length)]);
+  nextRound();
+}
+$('ldNext').onclick = skipLoc;
+$('ldMenu').onclick = () => toMenu();
+
+function toMenu() {
+  if (G) { clearTimeout(G.retry); clearInterval(G.tick); }
+  warmCtl?.abort(); LT++;
+  duelClose();
+  G = null; R = null; closeMenu();
+  for (const id of ['bar', 'panel', 'veil', 'loading', 'final', 'lobby']) $(id).hidden = true;
+  refreshDaily();
+  hudVis();
+  const fr = document.createElement('iframe'); fr.id = 'view'; fr.title = '3D-вид'; $('view').replaceWith(fr);   // освободить WebGL
+  renderStart(); $('start').hidden = false;
+}
+
+function renderWhere() {
+  const l = R?.loc, known = !G.hard || R?.done;
+  $('where').innerHTML = known && l
+    ? `${icon('loc', 20, 'acc')}<div class="wt"><div class="dname">${esc(l.name)}</div>${G.mode === 'daily' ? `<div class="sub">Задание дня${lvTxt(l) ? ' · ' + lvTxt(l) : ''}</div>` : lvTxt(l) ? `<div class="sub">${lvTxt(l)}</div>` : ''}</div>`
+    : `<div class="q-ring" role="img" aria-label="Локация неизвестна">?</div><div class="wt"><div class="wq">Где ты?</div><div class="sub">Локацию угадываешь сам</div></div>`;
+}
+// кнопка выхода и подсказка по управлению — только в раунде; подсказку можно свернуть (запоминается)
+function hudVis() {
+  const on = !!(G && R && !$('panel').hidden), hint = on && P.mode !== 'result';
+  $('back').hidden = !(hint && G.walk && R.away);
+  $('exit').hidden = !on; $('hint').hidden = !hint || !HINT; $('hintShow').hidden = !hint || HINT;
+}
+$('backBtn').onclick = () => { R?.goStart?.(); R?.win.focus(); };
+$('hintHide').onclick = () => { HINT = false; lsSet('rqgeo:hint', '0'); hudVis(); $('hintShow').focus(); };
+$('hintShow').onclick = () => { HINT = true; lsSet('rqgeo:hint', '1'); hudVis(); };
+function openQuit() {
+  const m = G?.mode;
+  $('quitT').textContent = m === 'duel' ? 'Выйти из дуэли?' : m === 'daily' ? 'Выйти из задания?' : 'Выйти в меню?';
+  $('quitP').textContent = m === 'daily' ? 'Задание дня можно доиграть позже — с этого же раунда. Попытка не сгорит.'
+    : m === 'duel' ? 'Дуэль продолжится без тебя: в оставшихся раундах у тебя будет 0 очков.' : 'Очки этой игры не сохранятся.';
+  $('quitYes').textContent = m === 'duel' ? 'Выйти из дуэли' : m === 'daily' ? 'Выйти в меню' : 'Выйти';
+  $('quitYes').classList.toggle('dng', m === 'duel');
+  $('quit').showModal();
+}
+$('exit').onclick = openQuit;
+$('quitNo').onclick = () => $('quit').close();
+$('quitYes').onclick = () => { $('quit').close(); toMenu(); };
+$('quit').addEventListener('close', () => { if (R) setTimeout(() => R?.win.focus()); });
+
+// ---------- ходьба ----------
+function setupWalk(r) {
+  const keys = new Set(), w = r.win, THREE = r.rq.THREE;
+  const down = e => { if (r.done) return; const k = e.code; if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(k)) keys.add(k); };
+  const up = e => keys.delete(e.code);
+  w.addEventListener('keydown', down); w.addEventListener('keyup', up); w.addEventListener('blur', () => keys.clear());
+  const { camera: cam0, controls: ctl0 } = r.rq;
+  r.start = { t: ctl0.target.clone(), c: cam0.position.clone() }; r.away = false;
+  let fly = null;
+  r.goStart = () => { if (!r.done && r.away) fly = { k: 0, t0: ctl0.target.clone(), c0: cam0.position.clone() }; };
+  let last = performance.now();
+  const step = now => {
+    if (R !== r) return;
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (fly) {   // плавно назад: цель и камера — на стартовые
+      fly.k = Math.min(1, fly.k + dt / 0.3); const e = fly.k * fly.k * (3 - 2 * fly.k);
+      ctl0.target.lerpVectors(fly.t0, r.start.t, e); cam0.position.lerpVectors(fly.c0, r.start.c, e);
+      if (fly.k >= 1) fly = null;
+    } else if (keys.size && !r.done) {
+      const { camera, controls } = r.rq, f = new THREE.Vector3().subVectors(controls.target, camera.position); f.z = 0; f.normalize();
+      const side = new THREE.Vector3(f.y, -f.x, 0), d = new THREE.Vector3();
+      if (keys.has('KeyW')) d.add(f); if (keys.has('KeyS')) d.sub(f); if (keys.has('KeyD')) d.add(side); if (keys.has('KeyA')) d.sub(side);
+      if (d.lengthSq()) {
+        d.normalize().multiplyScalar(dt * (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 14 : 6));
+        const nx = controls.target.x + d.x, ny = controls.target.y + d.y, z = walkable(r.geo.walk, nx, ny) ? r.rq.floorZ(nx, ny, 3) : null;
+        if (z !== null) { const dz = z + 1.2 - controls.target.z; controls.target.set(nx, ny, z + 1.2); camera.position.add(new THREE.Vector3(d.x, d.y, dz)); }
+      }
+    }
+    const away = !r.done && ctl0.target.distanceTo(r.start.t) > 1.5;
+    if (away !== r.away) { r.away = away; updatePanel(); }
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+// ---------- клавиши: Пробел — главное действие экрана, Esc — меню, M — закрепить карту ----------
+function onKey(e) {
+  const t = e.target;
+  if (t?.closest?.('input, textarea, dialog') || document.querySelector('dialog[open]')) return;
+  const s = screen();
+  if (e.code === 'Space') {
+    if (t?.closest?.('button')) return;   // фокус на кнопке — она нажмётся сама
+    e.preventDefault();
+    if (s === 'start') $('play').click(); else if (s === 'error') skipLoc(); else if (s === 'final') {
+      const b = G?.mode === 'duel' ? $('rmBtn') : G?.mode === 'daily' ? $('finBoard') : $('again');
+      if (!b.hidden && !b.disabled) b.click();
+    }
+    else if (s === 'lobby') { if (!$('lobStart').hidden && !$('lobStart').disabled) $('lobStart').click(); }
+    else if (s === 'game') (R.done ? $('next') : $('guess')).click();
+  } else if (e.code === 'Escape') {
+    if (s === 'loading' || s === 'error') { if (G?.mode === 'duel') openQuit(); else toMenu(); }
+    else if (s === 'game') { if (P.menu) closeMenu(); else openQuit(); }
+  } else if (e.code === 'KeyR' && s === 'game' && R.goStart && !e.ctrlKey && !e.altKey && !e.metaKey) R.goStart();
+  else if (e.code === 'KeyM' && s === 'game' && !R.done && !e.ctrlKey && !e.altKey && !e.metaKey) togglePin();
+}
+addEventListener('keydown', onKey);
+
+// ---------- панель карты ----------
+const panel = $('panel');
+// размеры карты по макету: 1920 — свёрнута 304×208, развёрнута 800×540, результат 1120×600; уже 1600 px — 256×176 / 600×400 / 880×400
+function layout() {
+  const W = innerWidth, H = innerHeight, compact = W < 1600 || H < 900, m = compact ? 16 : 24;
+  document.documentElement.style.setProperty('--m', m + 'px');
+  let mw, mh;
+  if (P.mode === 'collapsed') [mw, mh] = compact ? [256, 176] : [304, 208];
+  else if (P.mode === 'result') { mw = Math.min(compact ? 880 : 1120, W - 2 * m - 16); mh = Math.min(compact ? 400 : 600, H - 2 * m - 112 - 2 * (56 + m)); }
+  else { mw = Math.min(compact ? 600 : 800, W - 2 * m - 16); mh = Math.min(compact ? 400 : 540, H - 3 * m - 56 - 120); }
+  panel.style.setProperty('--mw', Math.max(200, mw) + 'px'); panel.style.setProperty('--mh', Math.max(140, mh) + 'px');
+}
+addEventListener('resize', () => { if (G) layout(); });
+function setMode(m) { P.mode = m; if (m !== 'expanded') P.pinned = false; layout(); updatePanel(); }
+function togglePin() { if (P.mode === 'expanded' && P.pinned) setMode('collapsed'); else { P.pinned = true; setMode('expanded'); } }
+function hintText() {
+  if (R?.sent && !R.done) return 'Ответ принят — ждём соперника';
+  if (P.menu) return 'Выбери другую локацию или нажми Esc, чтобы остаться';
+  if (P.view === 'world') return 'Наведи на регион и кликни. Подземелий на карте мира нет — ищи их в «Поиске».';
+  if (R?.away && P.view === 'loc') return 'Отмечай место, где ты стоял в начале раунда, а не где стоишь сейчас';
+  if (P.view === 'search') return '↑ ↓ — выбрать · Enter — открыть карту локации';
+  return R?.guess && String(R.guess.loc) === String(M.id) ? 'Колесо — масштаб · тяни — сдвиг · клик — переставить отметку' : 'Кликни на карте место, где ты стоишь';
+}
+function updatePanel() {
+  if (!G || !R) return;
+  const m = P.mode, v = P.view, res = m === 'result', col = m === 'collapsed';
+  panel.dataset.mode = m; panel.classList.toggle('menu', P.menu);
+  $('phead').hidden = col || res;
+  $('hNamed').hidden = G.hard; $('hTabs').hidden = !G.hard || v === 'loc'; $('hChosen').hidden = !G.hard || v !== 'loc';
+  if (!G.hard) { $('hName').textContent = R.loc.name; $('hLv').textContent = lvTxt(R.loc); }
+  const cur = byId.get(String(M.id)); $('selName').textContent = cur?.name ?? ''; $('selLv').textContent = lvTxt(cur);
+  for (const b of $('hTabs').children) b.setAttribute('aria-checked', b.dataset.tab === v);
+  $('pinBtn').setAttribute('aria-pressed', P.pinned);
+  $('map').hidden = v !== 'loc'; $('world').hidden = v !== 'world'; $('worldUi').hidden = v !== 'world' || col; $('search').hidden = v !== 'search';
+  const hasMap = v === 'loc' && !!M.img;
+  $('zoom').hidden = $('scale').hidden = !hasMap || col;
+  $('colHint').hidden = !col;
+  $('chip').hidden = $('legend').hidden = !res;
+  $('pfoot').hidden = res; $('pres').hidden = !res; $('phint').hidden = col;
+  $('phint').textContent = hintText();
+  $('guess').disabled = !R.guess || R.done || R.sent;
+  // ответ отправлен: в дуэли — зелёное «Ответ принят» и вуаль на карте, в задании дня — «Отправляем…»
+  const gs = R.sent && !R.done ? (G.mode === 'duel' ? 'sent' : 'sending') : '';
+  if (gs !== ($('guess').dataset.gs || '')) {
+    $('guess').dataset.gs = gs; $('guess').className = 'btn btn-primary' + (gs ? ' ' + gs : '');
+    $('guess').innerHTML = gs === 'sent' ? icon('check', 18) + 'Ответ принят' : gs === 'sending' ? dsSpin(18, '#fff', 'rgba(255,255,255,.35)') + 'Отправляем…' : 'Угадать<kbd>Пробел</kbd>';
+  }
+  $('sentVeil').hidden = gs !== 'sent'; if (gs === 'sent') tick();
+  $('veil').hidden = !res;
+  hudVis();
+}
+// как в GeoGuessr: в покое карта свёрнута, при наведении разворачивается; не сворачивается, пока закреплена,
+// открыт список смены локации или идёт ввод в поиске; клик в 3D-вид сворачивает
+panel.addEventListener('pointerenter', () => { clearTimeout(P.t); if (P.mode === 'collapsed' && R && !R.done && !R.sent) setMode('expanded'); });
+panel.addEventListener('pointerleave', () => { clearTimeout(P.t); P.t = setTimeout(autoCollapse, 400); });
+function autoCollapse() { if (P.mode !== 'expanded' || P.pinned || P.menu || panel.matches(':hover') || document.activeElement === $('q')) return; setMode('collapsed'); }
+$('q').addEventListener('blur', () => { clearTimeout(P.t); P.t = setTimeout(autoCollapse, 400); });
+addEventListener('blur', () => setTimeout(() => {
+  if (document.activeElement?.id !== 'view' || !R || R.done) return;
+  closeMenu(); if (P.mode === 'expanded' && !P.pinned) setMode('collapsed');
+}));
+$('pinBtn').onclick = () => { P.pinned = !P.pinned; updatePanel(); };
+$('colBtn').onclick = () => { setMode('collapsed'); R?.win.focus(); };
+$('hTabs').onclick = e => { const b = e.target.closest('button'); if (b) showTab(b.dataset.tab); };
+$('toSearch').onclick = () => showTab('search');
+$('toWorld').onclick = () => showTab('world');
+function showTab(t) { P.view = t; closeMenu(); WP?.setSelected(M.id); updatePanel(); if (t === 'search') { SA = 0; renderSearch(); $('q').focus(); } }
+
+// выбор локации (режим угадывания): с карты мира, из поиска или из списка недавних; отметка на другой локации сбрасывается
+function chooseLoc(id) {
+  id = String(id); if (!R || R.done || R.sent || !G.ids.has(id)) return;
+  if (R.guess && String(R.guess.loc) !== id) R.guess = null;
+  R.recent = [id, ...R.recent.filter(x => x !== id)].slice(0, 5);
+  closeMenu(); $('q').value = ''; WP?.setSelected(id);
+  mapShow(id);
+}
+function openMenu() {
+  const cur = String(M.id), p = panel.getBoundingClientRect(), b = $('locSel').getBoundingClientRect();
+  const opt = id => { const l = byId.get(id), c = id === cur;
+    return `<button type="button" role="option" class="opt${c ? ' cur' : ''}" data-id="${id}" aria-selected="${c}"><span class="on">${esc(l.name)}</span><span class="lv">${lvTxt(l)}</span>${c ? icon('check') : ''}</button>`; };
+  $('menu').innerHTML = (R.guess ? `<div class="warnrow">${icon('warn')}При смене локации отметка сбросится</div>` : '')
+    + `<div class="gh">Недавние</div>` + R.recent.map(opt).join('') + '<div class="mdiv"></div>'
+    + `<button type="button" role="option" class="opt" data-act="world">${icon('globe')}<span class="on">Карта мира</span></button>`
+    + `<button type="button" role="option" class="opt" data-act="search">${icon('search')}<span class="on">Найти по названию…</span></button>`;
+  $('menu').style.left = b.left - p.left + 'px'; $('menu').style.top = b.bottom - p.top + 6 + 'px';
+  P.menu = true; $('menu').hidden = false; $('locSel').setAttribute('aria-expanded', 'true'); updatePanel();
+}
+function closeMenu() {
+  if (!P.menu) return;
+  P.menu = false; $('menu').hidden = true; $('locSel').setAttribute('aria-expanded', 'false'); updatePanel();
+}
+$('locSel').onclick = () => P.menu ? closeMenu() : openMenu();
+$('menu').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.act) return showTab(b.dataset.act);
+  closeMenu(); if (b.dataset.id !== String(M.id)) chooseLoc(b.dataset.id);
+};
+addEventListener('pointerdown', e => { if (P.menu && !e.target.closest('#menu, #locSel')) closeMenu(); });
+
+// ---------- поиск локации: группы «регионы карты мира» и «подземелья и прочее»; не из этой игры — серые ----------
+let SR = [], VIS = [], SA = 0;
+const norm = s => s.toLowerCase().replace(/ё/g, 'е');
+function buildSearch() {
+  SR = [...POOL].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ru'))
+    .map(l => ({ l, id: String(l.id), n: norm(l.name || ''), world: WORLD_IDS.has(String(l.id)), on: G.ids.has(String(l.id)) }));
+}
+const hl = (name, q) => { const i = q ? norm(name).indexOf(q) : -1;
+  return i < 0 ? esc(name) : esc(name.slice(0, i)) + '<mark>' + esc(name.slice(i, i + q.length)) + '</mark>' + esc(name.slice(i + q.length)); };
+function renderSearch() {
+  const q = norm($('q').value.trim()), hit = SR.filter(s => !q || s.n.includes(q));
+  let html = ''; VIS = [];
+  for (const [title, arr] of [['Регионы карты мира', hit.filter(s => s.world)], ['Подземелья и прочее', hit.filter(s => !s.world)]]) {
+    if (!arr.length) continue;
+    html += `<div role="group" aria-label="${title}"><div class="gh">${title}</div>` + [...arr.filter(s => s.on), ...arr.filter(s => !s.on)].map(s => {
+      const i = s.on ? VIS.push(s) - 1 : -1, a = i === SA;
+      return `<div role="option" id="qo${s.id}" data-id="${s.id}" class="opt${s.on ? '' : ' off'}" aria-selected="${a}"${s.on ? '' : ' aria-disabled="true"'}>`
+        + `${icon(s.world ? 'globe' : 'dungeon')}<span class="on">${hl(s.l.name || s.id, q)}</span>`
+        + (s.on ? `<span class="lv">${lvTxt(s.l)}</span>` : '<span class="pill">не в этой игре</span>') + (a ? '<kbd>Enter</kbd>' : '') + '</div>';
+    }).join('') + '</div>';
+  }
+  $('qList').innerHTML = html || '<div class="empty">Ничего не нашлось</div>';
+  $('q').setAttribute('aria-activedescendant', VIS[SA] ? 'qo' + VIS[SA].id : '');
+  $('qList').querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
+}
+$('q').oninput = () => { SA = 0; renderSearch(); };
+$('q').onkeydown = e => {
+  e.stopPropagation();
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); SA = Math.max(0, Math.min(VIS.length - 1, SA + (e.key === 'ArrowDown' ? 1 : -1))); renderSearch(); }
+  else if (e.key === 'Enter') { e.preventDefault(); if (VIS[SA]) chooseLoc(VIS[SA].id); }
+  else if (e.key === 'Escape') { e.preventDefault(); if ($('q').value) { $('q').value = ''; SA = 0; renderSearch(); } else { $('q').blur(); R?.win.focus(); } }
+};
+$('qList').onclick = e => { const o = e.target.closest('.opt'); if (o && !o.classList.contains('off')) chooseLoc(o.dataset.id); };
+$('qList').onpointermove = e => { const o = e.target.closest('.opt:not(.off)'); const i = o ? VIS.findIndex(s => s.id === o.dataset.id) : -1;
+  if (i >= 0 && i !== SA) { SA = i; renderSearch(); } };
+
+// карта мира: клик по региону — выбрать локацию; регионы не из этой игры затемнены (подземелий там нет — для них поиск)
+const WP = window.RQ_WORLD ? worldPicker($('world'), { world: window.RQ_WORLD, locs: POOL,
+  isOn: id => !!G?.ids.has(String(id)), onPick: id => chooseLoc(id) }) : null;
+
+// ---------- карта локации: пиксель (u, v) ↔ мир через привязку mt: u = a + s·x, v = b − s·y ----------
+const cv = $('map'), ctx = cv.getContext('2d'), wrap = $('mapwrap');
+const M = { id: null, img: null, mt: null, z: 1, ox: 0, oy: 0, raf: 0 };   // экран = (u·z + ox, v·z + oy), в пикселях канваса
+const geoCache = new Map();
+async function mapShow(id) {
+  id = String(id); M.id = id; M.img = null; P.view = 'loc'; updatePanel(); draw();
+  const loc = byId.get(id);
+  let g = R && String(R.loc.id) === id ? R.geo : geoCache.get(id);
+  if (!g) { g = await locGeo(loc, ADMIN); geoCache.set(id, g); }
+  if (M.id !== id) return;
+  M.img = g.map; M.mt = g.mt; resizeCanvas();
+  if (R?.done && String(R.loc.id) === id) { focusResult(); R.t0 = performance.now() + 150; } else fitAll();
+  updatePanel(); draw();
+}
+const z0 = () => Math.min(cv.width, cv.height) / M.img.width;
+function fitAll() { if (!M.img) return; M.z = z0(); M.ox = (cv.width - M.img.width * M.z) / 2; M.oy = (cv.height - M.img.height * M.z) / 2; }
+// размер канваса = размер окна карты; при смене размера (развернуть/свернуть) масштаб и центр сохраняются
+function resizeCanvas() {
+  const r = wrap.getBoundingClientRect(), w = Math.round(r.width * devicePixelRatio), h = Math.round(r.height * devicePixelRatio);
+  if (!w || !h || (w === cv.width && h === cv.height)) return;
+  if (M.img && cv.width && cv.height) {
+    const k = Math.min(w, h) / Math.min(cv.width, cv.height), cx = (cv.width / 2 - M.ox) / M.z, cy = (cv.height / 2 - M.oy) / M.z;
+    M.z *= k; M.ox = w / 2 - cx * M.z; M.oy = h / 2 - cy * M.z;
+  }
+  cv.width = w; cv.height = h;
+  if (R?.done && M.img && String(M.id) === String(R.loc.id)) focusResult();
+  draw();
+}
+new ResizeObserver(resizeCanvas).observe(wrap);
+const toScreen = (x, y) => [(M.mt.a + M.mt.s * x) * M.z + M.ox, (M.mt.b - M.mt.s * y) * M.z + M.oy];
+const toWorld = (px, py) => [((px - M.ox) / M.z - M.mt.a) / M.mt.s, (M.mt.b - (py - M.oy) / M.z) / M.mt.s];
+// маркеры из мини-гайда: отметка игрока — акцент с белой точкой, настоящая точка — успех с галочкой
+const PIN = new Path2D('M17 42.5S3 29.3 3 17.5a14 14 0 0 1 28 0C31 29.3 17 42.5 17 42.5z'), TICK = new Path2D('M11.5 17.5l3.8 3.8 7.2-7.6');
+function marker(x, y, real, opp = false, label = '') {
+  const [sx, sy] = toScreen(x, y), k = devicePixelRatio;
+  ctx.save(); ctx.translate(sx - 17 * k, sy - 42.5 * k); ctx.scale(k, k);
+  ctx.shadowColor = 'rgba(16, 40, 80, .35)'; ctx.shadowBlur = 4 * k; ctx.shadowOffsetY = 3 * k;
+  ctx.fillStyle = real ? C.ok : opp ? C.opp : C.accent; ctx.fill(PIN); ctx.shadowColor = 'transparent';
+  ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff'; ctx.stroke(PIN);
+  ctx.fillStyle = '#fff';
+  if (real) { ctx.lineWidth = 2.75; ctx.lineCap = ctx.lineJoin = 'round'; ctx.stroke(TICK); }
+  else if (opp) {   // соперник: белый ромб внутри и подпись-пилюля с именем над меткой
+    ctx.save(); ctx.translate(17, 17.5); ctx.rotate(Math.PI / 4); ctx.fillRect(-4.5, -4.5, 9, 9); ctx.restore();
+    if (label) {
+      ctx.font = `800 12px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const t = label.length > 18 ? label.slice(0, 17) + '…' : label, w = ctx.measureText(t).width + 16;
+      ctx.shadowColor = 'rgba(16, 40, 80, .25)'; ctx.shadowBlur = 3 * k; ctx.shadowOffsetY = 1 * k;
+      ctx.beginPath(); ctx.roundRect(17 - w / 2, -21, w, 22, 11); ctx.fill(); ctx.shadowColor = 'transparent';
+      ctx.fillStyle = C.oppInk; ctx.fillText(t, 17, -10);
+    }
+  }
+  else { ctx.beginPath(); ctx.arc(17, 17.5, 5, 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
+}
+function scaleBar() {
+  const px = 16 * M.mt.s * M.z / devicePixelRatio, n = [1, 2, 5, 10, 20, 50, 100].find(t => t * px >= 40) || 100;
+  $('scaleBar').style.width = n * px + 'px'; $('scaleTxt').textContent = `${n} ${plural(n, ['тайл', 'тайла', 'тайлов'])}`;
+}
+function draw() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = C.mapBg; ctx.fillRect(0, 0, cv.width, cv.height);
+  $('dist').hidden = true;
+  if (!M.img) return;
+  ctx.imageSmoothingQuality = 'high'; ctx.drawImage(M.img, M.ox, M.oy, M.img.width * M.z, M.img.height * M.z);
+  scaleBar();
+  if (!R) return;
+  const g = R.guess && String(R.guess.loc) === String(M.id) ? R.guess : null, atTrue = R.done && String(R.loc.id) === String(M.id), k = devicePixelRatio;
+  if (atTrue && g) {   // пунктир промаха прорисовывается за 0.9 с, потом — подпись расстояния
+    const [a, b] = toScreen(g.x, g.y), [c, d] = toScreen(R.spot.x, R.spot.y), p = Math.min(1, Math.max(0, (performance.now() - R.t0) / 900));
+    const ex = a + (c - a) * p, ey = b + (d - b) * p;
+    ctx.lineCap = 'round'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 6 * k; ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.setLineDash([8 * k, 7 * k]); ctx.strokeStyle = C.text; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(ex, ey); ctx.stroke(); ctx.setLineDash([]);
+    if (p < 1) { if (!M.raf) M.raf = requestAnimationFrame(() => { M.raf = 0; draw(); }); }
+    else { const el = $('dist'); el.hidden = false; el.style.left = (a + c) / 2 / k + 'px'; el.style.top = (b + d) / 2 / k + 'px'; }
+  }
+  if (atTrue) marker(R.spot.x, R.spot.y, true);
+  const og = R.done && R.opp?.guess && String(R.opp.guess.loc) === String(M.id) ? R.opp.guess : null;
+  if (og) marker(og.x, og.y, false, true, oppOf()?.name || 'Соперник');
+  if (g) marker(g.x, g.y, false);
+}
+function zoomAt(px, py, k) {
+  const z = Math.min(z0() * 12, Math.max(z0(), M.z * k));
+  M.ox = px - (px - M.ox) * z / M.z; M.oy = py - (py - M.oy) * z / M.z; M.z = z; draw();
+}
+cv.addEventListener('wheel', e => {
+  if (!M.img) return; e.preventDefault();
+  const r = cv.getBoundingClientRect(); zoomAt((e.clientX - r.left) * devicePixelRatio, (e.clientY - r.top) * devicePixelRatio, Math.exp(-e.deltaY * 0.0015));
+}, { passive: false });
+$('zoom').onclick = e => { const b = e.target.closest('button'); if (!b || !M.img) return;
+  if (b.dataset.z === 'fit') { fitAll(); draw(); } else zoomAt(cv.width / 2, cv.height / 2, b.dataset.z === 'in' ? 1.5 : 1 / 1.5); };
+let drag = null;
+cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, ox: M.ox, oy: M.oy, moved: false }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => {
+  if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (Math.hypot(dx, dy) > 4) { drag.moved = true; cv.classList.add('drag'); }
+  if (drag.moved) { M.ox = drag.ox + dx * devicePixelRatio; M.oy = drag.oy + dy * devicePixelRatio; draw(); }
+});
+cv.addEventListener('pointerup', e => {
+  const d = drag; drag = null; cv.classList.remove('drag'); if (!d || d.moved || !M.img || !R || R.done || R.sent) return;
+  const r = cv.getBoundingClientRect(), [x, y] = toWorld((e.clientX - r.left) * devicePixelRatio, (e.clientY - r.top) * devicePixelRatio);
+  R.guess = { loc: M.id, x, y }; updatePanel(); draw();
+});
+
+// ---------- очки ----------
+// 5000 за точное попадание (ближе 2 единиц), дальше экспоненциально по доле диагонали bound локации;
+// не та локация (в режиме угадывания) — 0
+function score(loc, d) {
+  const b = loc.bound, diag = Math.hypot(b[2] - b[0], b[3] - b[1]) * 16;
+  return d < 2 ? 5000 : Math.round(5000 * Math.exp(-8 * (d - 2) / diag));
+}
+// плавный счёт от 0 (ease-out cubic)
+function countUp(to, ms, delay, each) {
+  const t0 = performance.now() + delay;
+  const step = now => { const t = Math.min(1, Math.max(0, (now - t0) / ms)); each(to * (1 - (1 - t) ** 3)); if (t < 1) requestAnimationFrame(step); };
+  each(0); requestAnimationFrame(step);
+}
+// solo — очки здесь же; daily — сервер оценивает сразу; duel — ответ уходит в комнату, результат придёт с фазой reveal
+$('guess').onclick = async () => {
+  if (!R || R.done || R.sent || !R.guess) return;
+  const r = R;
+  if (G.mode === 'solo') {
+    const right = String(r.guess.loc) === String(r.loc.id), d = right ? Math.hypot(r.guess.x - r.spot.x, r.guess.y - r.spot.y) : null;
+    return showResult({ pts: right ? score(r.loc, d) : 0, d, right });
+  }
+  r.sent = true; closeMenu(); if (P.mode === 'expanded' && !P.pinned) setMode('collapsed'); else updatePanel();
+  if (G.mode === 'duel') {
+    if (!D.conn?.send({ t: 'guess', i: r.i, guess: r.guess })) { r.sent = false; netMsg('Нет связи с сервером — ответ не отправлен', true, 4000); }
+    updatePanel(); return;
+  }
+  try {
+    const res = await Net.daily.guess(G.date, r.i, r.guess);
+    if (R !== r) return;
+    G.total = res.total; G.done = res.done;
+    showResult({ pts: res.pts, d: res.d, right: res.right });
+  } catch (e) { if (R !== r) return; r.sent = false; updatePanel(); netMsg(e.message, true, 5000); }
+};
+function showResult({ pts, d, right, opp = null }) {
+  R.done = true; R.opp = opp; closeMenu();
+  if (G.mode === 'solo') G.total += pts;
+  G.log.push({ loc: R.loc, d, pts, guessLoc: R.guess?.loc ?? null, opp });
+  $('tot').textContent = fmtN(G.total); renderWhere();
+  const [label, q] = right ? qual(pts) : [R.guess ? 'Не та локация' : 'Нет ответа', 'q-bad'];
+  $('pres').className = q; $('pBadge').textContent = label;
+  $('pLine').textContent = right ? `Промах — ${Math.round(d)} ед., это ${dec(d / 16)} тайла`
+    : R.guess ? `Это была «${R.loc.name}», а не «${byId.get(String(R.guess.loc))?.name ?? '?'}»` : `Время вышло. Это была «${R.loc.name}»`;
+  $('chip').textContent = right ? R.loc.name + (lvTxt(R.loc) ? ' · ' + lvTxt(R.loc) : '') : `Карта: ${R.loc.name}`;
+  $('lgMine').hidden = !right; $('pBar').parentElement.hidden = !right; $('dist').textContent = right ? missTxt(d) : '';
+  const duel = G.mode === 'duel', on = oppOf(), oName = on?.name || 'Соперник';
+  $('lgOpp').hidden = !(duel && opp?.guess); $('lgOppN').textContent = opp?.d === null ? `${oName} — на другой карте` : oName;
+  $('lgReal').textContent = duel ? 'Верная точка' : 'Где ты стоял';
+  if (duel) duelResult({ pts, d, right, opp, oName, q, label }); else $('pres').removeAttribute('data-duel');
+  const last = G.mode === 'daily' ? G.done : G.i + 1 >= G.rounds;
+  $('nextL').textContent = last ? 'Итоги' : 'Следующий раунд'; $('next').disabled = false; nextWait(false);
+  setMode('result');
+  countUp(pts, 1100, 200, v => {
+    if (duel) { const e = $('pdMyPts'); if (e) e.textContent = right ? '+' + fmtN(v) : '0'; return; }
+    $('pScore').textContent = right ? '+' + fmtN(v) : '0'; $('pBar').style.width = v / 50 + '%';
+    $('pSub').textContent = right ? `${fmtN(v)} из ${fmtN(5000)} за раунд` : 'Очки за точку не начисляются';
+  });
+  mapShow(String(R.loc.id));
+  $('next').focus({ preventScroll: true });
+}
+// разбор раунда дуэли: слева «Ты», в центре кто взял раунд и доли очков, справа соперник
+function duelResult({ pts, d, right, opp, oName, q, label }) {
+  const op = opp?.pts || 0, sum = pts + op, nm = id => esc(byId.get(String(id))?.name ?? '?');
+  $('pres').dataset.duel = '1';
+  const myLn = right ? `Промах ${missTxt(d)}` : R.guess ? `Это была «${esc(R.loc.name)}», а не «${nm(R.guess.loc)}»` : `Время вышло. Это была «${esc(R.loc.name)}»`;
+  const opLn = !opp || (opp.d === null && !opp.guess) ? 'без ответа' : opp.d !== null ? `промах ${missTxt(opp.d)}` : `не та локация — выбрал «${nm(opp.guess.loc)}»`;
+  $('pdMe').innerHTML = `<div class="pd-who"><i class="pdot"></i>Ты</div>`
+    + `<div class="pd-row"><span id="pdMyPts" class="pd-pts">${right ? '+0' : '0'}</span><span class="qbadge">${esc(label)}</span></div><div class="pd-ln">${myLn}</div>`;
+  const win = pts > op ? ['me', 'Раунд твой'] : pts < op ? ['op', 'Раунд соперника'] : ['', 'Ничья в раунде'];
+  $('pdMid').innerHTML = `<span class="pd-v ${win[0]}">${win[1]}</span>`
+    + `<div class="pd-share" role="img" aria-label="Ты ${fmtN(pts)}, ${esc(oName)} ${fmtN(op)}"><span style="background: var(--rq-accent); width: ${sum ? Math.round(pts / sum * 100) : 0}%"></span><span style="background: var(--rq-opp); flex: 1; opacity: ${op ? 1 : 0}"></span></div>`
+    + `<span class="pd-gap">разница в раунде — ${fmtN(Math.abs(pts - op))}</span>`;
+  $('pdOpp').innerHTML = `<div class="pd-who"><b>${esc(oName)}</b><i class="dia flat" style="--c: var(--rq-opp)"></i></div>`
+    + `<span class="pd-pts${op ? '' : ' z'}">${op ? '+' + fmtN(op) : '0'}</span><div class="pd-ln">${opLn}</div>`;
+}
+// кнопка «Следующий раунд» после нажатия: серая, со спиннером; под ней — сколько осталось до автоперехода
+function nextWait(on) {
+  $('nxSpin').hidden = !on; $('nextK').hidden = on;
+  if (on) { $('next').disabled = true; $('nextL').textContent = 'Ждём соперника…'; }
+  revealTick();
+}
+function revealTick() {
+  const st = D.st, on = G?.mode === 'duel' && st?.phase === 'reveal' && R?.done && !$('nxSpin').hidden && !!st.deadline;
+  $('pdWait').hidden = !on; if (!on) return;
+  const left = Math.max(0, st.deadline - (Date.now() + D.off));
+  $('pdWaitBar').style.width = Math.min(100, left / 25000 * 100) + '%';
+  $('pdWaitTx').textContent = `дальше через ${Math.ceil(left / 1000)} с`;
+}
+setInterval(revealTick, 250);
+// после ответа — показать обе точки крупно
+function focusResult() {
+  const g = R.guess && String(R.guess.loc) === String(R.loc.id) ? R.guess : null, pts = [[R.spot.x, R.spot.y]]; if (g) pts.push([g.x, g.y]);
+  const og = R.opp?.guess; if (og && String(og.loc) === String(R.loc.id)) pts.push([og.x, og.y]);
+  const us = pts.map(([x, y]) => [M.mt.a + M.mt.s * x, M.mt.b - M.mt.s * y]);
+  const u0 = Math.min(...us.map(p => p[0])), u1 = Math.max(...us.map(p => p[0])), v0 = Math.min(...us.map(p => p[1])), v1 = Math.max(...us.map(p => p[1]));
+  const span = Math.max(u1 - u0, v1 - v0, M.img.width * 0.25) * 1.5;
+  M.z = Math.max(z0(), Math.min(cv.width, cv.height) / span);
+  M.ox = cv.width / 2 - (u0 + u1) / 2 * M.z; M.oy = cv.height / 2 - (v0 + v1) / 2 * M.z;
+}
+$('next').onclick = () => {
+  if (!R?.done) return;
+  if (G.mode === 'duel') { D.conn?.send({ t: 'next', i: R.i }); nextWait(true); return; }
+  if (G.mode === 'daily' && G.done) return finish();
+  G.i++; nextRound();
+};
+
+// ---------- итоги ----------
+function finish() {
+  const g = G; R = null; closeMenu(); g.ended = true; LT++;
+  $('panel').hidden = $('bar').hidden = $('loading').hidden = true; $('veil').hidden = false; hudVis();
+  $('thOpp').hidden = g.mode !== 'duel'; $('finBoard').hidden = g.mode !== 'daily';
+  $('again').hidden = g.mode === 'daily'; $('again').disabled = false; $('againL').textContent = g.mode === 'duel' ? 'Реванш' : 'Ещё раз';
+  $('toSettings').textContent = g.mode === 'solo' ? 'Настройки' : 'В меню';
+  $('finBadge').hidden = true; $('finBadge').className = 'rbadge'; $('finDate').hidden = $('finGuest').hidden = true;
+  $('sfCard').hidden = g.mode === 'duel'; $('dfCard').hidden = g.mode !== 'duel';
+  const max = g.rounds * 5000;
+  $('finMax').textContent = 'из ' + fmtN(max);
+  if (g.mode === 'duel') renderDuelFinal();
+  else if (g.mode === 'daily') {
+    $('finTitle').textContent = 'Задание дня';
+    $('finDate').hidden = false; $('finDate').querySelector('span').textContent = `Задание на ${fmtDate(g.date)}`;
+    $('finRec').textContent = 'Считаем место…';
+    renderFinRows(g.log, false);
+    $('finChips').innerHTML = chipList(g).map(t => `<span>${esc(t)}</span>`).join('');
+    dailyFinal(g);
+  } else {
+    $('finTitle').textContent = 'Итоги игры';
+    const key = bestKey(g.set, g.rounds, g.hard, g.walk), best = +(lsGet(key) || 0);
+    if (g.total > best) lsSet(key, g.total);
+    const rec = g.total > best;
+    $('finBadge').hidden = !rec; $('finBadge').querySelector('span').textContent = best ? 'Новый рекорд!' : 'Первый рекорд';
+    $('finRec').textContent = rec ? (best ? `Прошлый — ${fmtN(best)}, это +${fmtN(g.total - best)}` : 'Для этих настроек результатов ещё не было')
+      : `Рекорд для этих настроек — ${fmtN(best)}`;
+    renderFinRows(g.log, false);
+    $('finChips').innerHTML = chipList(g).map(t => `<span>${esc(t)}</span>`).join('');
+  }
+  $('final').hidden = false;
+  countUp(g.total, 1300, 150, v => { $('finTot').textContent = fmtN(v); $('finBar').style.width = v / max * 100 + '%'; });
+}
+// строки итогов: { loc, d (null — не та локация или нет ответа), pts, guessLoc, opp: {pts, d, guess} }
+function renderFinRows(rows, duel) {
+  $('finRows').innerHTML = rows.map((r, i) => `<tr><td class="num">${i + 1}</td>`
+    + `<td><div class="ln">${esc(r.loc?.name ?? '?')}</div>${r.d === null ? `<div class="wrong">${r.guessLoc == null ? 'нет ответа' : `твой ответ — «${esc(byId.get(String(r.guessLoc))?.name ?? '?')}»`}</div>` : ''}</td>`
+    + `<td class="miss">${r.d === null ? (r.guessLoc == null ? '—' : 'не та локация') : missTxt(r.d)}</td>`
+    + (duel ? `<td class="miss">${r.opp ? fmtN(r.opp.pts) : '—'}</td>` : '')
+    + `<td><div class="pts ${qual(r.pts)[1]}"><div class="bar"><i style="width: ${r.pts ? Math.max(2, r.pts / 50) : 0}%"></i></div><span>${fmtN(r.pts)}</span></div></td></tr>`).join('');
+}
+const lvList = (ax, s) => s.length === 3 ? 'любая' : [...s].map(v => AXES[ax].lv[v - 1]).join(', ');
+const chipList = g => [`${g.rounds} ${plural(g.rounds, ['раунд', 'раунда', 'раундов'])}`, g.hard ? 'Угадывать локацию' : 'Локация известна',
+  ...(g.hard ? [`Узнать: ${lvList('n', g.n)}`] : []), `Найти: ${lvList('p', g.p)}`, g.walk ? 'Можно ходить' : 'Без ходьбы'];
+const fmtDate = d => d ? new Date(d + 'T12:00:00Z').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : '';
+$('again').onclick = () => {
+  if (G?.mode === 'daily') return;
+  if (G?.mode === 'duel') return;   // у дуэли своя кнопка — #rmBtn
+  $('final').hidden = $('veil').hidden = true; startGame();
+};
+$('toSettings').onclick = () => toMenu();
+$('dfMenu').onclick = () => toMenu();
+$('finProf').onclick = e => { e.preventDefault(); openProf(); };
+$('finProf').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); openProf(); } };
+$('rmBtn').onclick = () => {
+  const me = meOf(); if (!me || $('rmBtn').disabled) return;
+  D.conn?.send({ t: 'rematch' }); me.rematch = true; renderDuelFinal();   // следующий снимок комнаты всё уточнит
+};
+$('finBoard').onclick = () => openBoard('day');
+
+// ================= онлайн =================
+const qs = new URLSearchParams(location.search);
+const ON = { daily: null };
+// короткое сообщение сверху (связь, ошибки сервера); ms — скрыть через столько (0 — не скрывать).
+// warn — оранжевая плашка. opts.icon: 'spin' | 'alert' | 'check' | 'tab' (по умолчанию warn ? 'alert' : 'spin'),
+// opts.tail — «хвост» справа через разделитель (отсчёт, например '15 с'). netMsg(null) — убрать сообщение.
+let netT = 0, netKey = '';
+function netMsg(text, warn = false, ms = 0, opts = {}) {
+  clearTimeout(netT); const el = $('netMsg');
+  if (!text) { el.hidden = true; netKey = ''; return; }
+  const ic = opts.icon || (warn ? 'alert' : 'spin'), tail = opts.tail || '';
+  const key = `${ic}|${warn}|${text}`;
+  if (key !== netKey || el.hidden) {   // тот же текст и значок (идёт отсчёт) — обновляем только хвост, крутилка не дёргается
+    netKey = key;
+    el.innerHTML = `<span class="nm-i">${ic === 'spin' ? spinner(16) : icon(ic === 'alert' ? 'warn' : ic, 16)}</span><span class="nm-x"></span><span class="nm-t" hidden></span>`;
+    el.querySelector('.nm-x').textContent = text;
+  }
+  const t = el.querySelector('.nm-t'); t.hidden = !tail; t.textContent = tail;
+  el.classList.toggle('warn', !!warn); el.classList.toggle('ok', !warn && ic === 'check');
+  el.hidden = false;
+  if (ms) netT = setTimeout(() => { el.hidden = true; netKey = ''; }, ms);
+}
+// плашка ошибки под карточкой «Онлайн»; bad — подсветить поле кода красной рамкой
+function onErr(msg, bad = false) {
+  $('onErr').hidden = !msg; $('onErrT').textContent = msg || '';
+  $('joinCode').setAttribute('aria-invalid', !!(msg && bad));
+}
+$('joinCode').addEventListener('input', () => $('joinCode').setAttribute('aria-invalid', 'false'));
+
+const initial = n => (String(n).trim()[0] || '?').toUpperCase();
+// место в таблице дня для карточки: тянем из Net.daily.board() один раз на (день, игрок, очки); только для не гостя
+function loadPlace() {
+  const d = ON.daily, me = Net.me;
+  if (!d?.run?.finished || !me || me.guest) { ON.place = null; ON.placeKey = ''; return; }
+  const key = `${d.date}:${me.id}:${d.run.total}`;
+  if (ON.placeKey === key) return;
+  ON.placeKey = key; ON.place = null;
+  Net.daily.board(d.date).then(b => {
+    if (ON.placeKey !== key) return;
+    ON.place = b.mine?.place ? { place: b.mine.place, count: b.count } : null; renderOnline();
+  }).catch(() => { });
+}
+let onOffKey = '';
+function renderOnline() {
+  const ok = Net.ok, off = !ok && Net.cfg === null && ON.tried;
+  $('onOn').hidden = !ok; $('onOff').hidden = ok; $('onLive').hidden = !ok;
+  if (!ok && onOffKey !== String(off)) {   // крутилку не пересоздаём, пока состояние то же
+    onOffKey = String(off);
+    $('onOff').className = 'on-state' + (off ? '' : ' sp');
+    $('onOff').innerHTML = off ? `${icon('cloudOff', 20)}<span>Задание дня и дуэли сейчас выключены. Одиночная игра работает.</span>` : `${spinner(20)}Подключаемся к серверу…`;
+  }
+  const me = Net.me, nm = me ? esc(me.name) : '';
+  $('who').innerHTML = !ok ? '' : !me
+    ? `<button type="button" class="who-login" data-a="login">${icon('login', 18)}Войти</button>`
+    : me.guest
+      ? `<span class="who-av" aria-hidden="true">${icon('user', 18)}</span><div class="who-tx"><div class="who-n"><b>${nm}</b><span class="pill g">гость</span></div><button type="button" class="link" data-a="prof">Профиль</button></div>`
+      : `<span class="who-av u" aria-hidden="true">${esc(initial(me.name))}</span><div class="who-tx"><div class="who-n"><b>${nm}</b><span class="rate" title="Рейтинг дуэлей">${icon('rate', 12)}${fmtN(me.rating)}</span></div><button type="button" class="link" data-a="prof">Профиль</button></div>`;
+  if (!ok) return;
+  loadPlace();
+  const d = ON.daily, run = d?.run, n = d?.settings?.rounds || 5;
+  $('dDate').textContent = d?.date ? '· ' + fmtDate(d.date) : '';
+  let h;
+  if (run?.finished) {
+    const pl = me && !me.guest ? ON.place : null;
+    h = `<div class="on-score"><b>${fmtN(run.total)}</b><span>очков сегодня</span>${pl ? `<span class="on-place">${icon('trophy', 14)}${pl.place} место из ${pl.count}</span>` : ''}</div>`
+      + (me?.guest ? '<div class="on-warn">Гости играют отдельный вариант задания и в таблицу не попадают — привяжи вход в профиле.</div>' : '')
+      + '<div class="on-sub">Новое задание — в полночь по Москве</div>';
+  } else if (run) {
+    h = `<div class="on-dt"><b>Начато: ${run.round} из ${n}</b>, ${fmtN(run.total)} ${plural(run.total, ['очко', 'очка', 'очков'])}. Можно продолжить.</div>`
+      + `<div class="on-segs" role="img" aria-label="Пройдено ${run.round} из ${n}" style="grid-template-columns: repeat(${n}, minmax(0, 1fr))">${Array.from({ length: n }, (_, i) => `<span${i < run.round ? ' class="on"' : ''}></span>`).join('')}</div>`;
+  } else {
+    h = `<div class="on-dt">${n} ${plural(n, ['раунд', 'раунда', 'раундов'])}, одинаковых для всех. Одна попытка в сутки.${d?.played ? ` Уже сыграли: ${d.played}.` : ''}</div>`;
+  }
+  $('dBody').innerHTML = h;
+  $('dPlay').textContent = run?.finished ? 'Таблица' : run ? 'Продолжить' : 'Сыграть';
+  $('dPlay').classList.toggle('btn-primary', !run?.finished); $('dPlay').classList.toggle('btn-sec', !!run?.finished);
+}
+$('who').onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (a === 'login') openLogin(); else if (a === 'prof') openProf(); };
+async function refreshDaily() {
+  if (!Net.ok) return;
+  try { ON.daily = await Net.daily.info(); } catch { ON.daily = null; }
+  renderOnline();
+}
+Net.onChange(() => renderOnline());
+
+// ---------- вход ----------
+let afterLogin = null, tgMounted = false;
+function needLogin(then, why, opts) { if (Net.me) then(); else openLogin(why, then, opts); }
+// opts.invite — приглашение на дуэль: имя создателя (строка) либо true, если имя неизвестно
+function openLogin(why, then, opts = {}) {
+  afterLogin = then || null;
+  const a = Net.auth, link = !!Net.me, inv = !link && !!opts.invite, invName = inv && typeof opts.invite === 'string' ? opts.invite : '';
+  $('loginInv').hidden = !invName;
+  if (invName) { $('loginInvI').textContent = initial(invName); $('loginInvT').textContent = `${invName} зовёт на дуэль`; }
+  $('loginT').textContent = link ? 'Привязать вход' : invName ? `Дуэль с ${invName}` : 'Вход';
+  $('loginWhy').textContent = why || (link ? 'Профиль гостя станет постоянным: все очки и сыгранные дуэли останутся с тобой.'
+    : inv ? 'Тебя позвали на дуэль. Войди или играй гостем — это быстро.'
+    : 'Войди, чтобы попасть в таблицу дня и рейтинг дуэлей. Или играй гостем.');
+  // Telegram: своя кнопка; окно входа открывает Telegram.Login.auth из скрипта telegram.org (грузим заранее,
+  // чтобы окно открылось прямо по нажатию — иначе его заблокирует браузер)
+  const tg = !!(a.telegram && a.telegramId);
+  $('tgBtn').disabled = !tg; $('tgBtn').classList.toggle('soon', !tg); $('tgSoon').hidden = tg;
+  if (tg && !tgMounted) {
+    tgMounted = true;
+    const sc = document.createElement('script'); sc.async = true; sc.src = 'https://telegram.org/js/telegram-widget.js?22';
+    sc.onerror = () => { tgMounted = false; };
+    document.head.append(sc);
+  }
+  // VK ID: «скоро», пока сервер его не настроил
+  $('vkBtn').disabled = !a.vk; $('vkBtn').classList.toggle('soon', !a.vk); $('vkSoon').hidden = !!a.vk;
+  tgStop();
+  loginBusy(false);
+  $('devF').hidden = !a.dev; $('guestBox').hidden = link; loginErr(null);
+  $('login').showModal();
+  (link ? $('loginNo') : $('guestBtn')).focus();   // первым в фокусе — безопасная кнопка, чтобы Пробел не уводил на VK
+}
+// идёт переход на VK ID: кнопки гасим, на VK — крутилка
+function loginBusy(b) {
+  const vk = $('vkBtn');
+  vk.classList.toggle('busy', b); $('guestBtn').disabled = b; $('tgBtn').disabled = b || !(Net.auth.telegram && Net.auth.telegramId);
+  if (b) vk.disabled = true; else vk.disabled = !Net.auth.vk;
+  $('vkIn').innerHTML = b ? `${spinner(20)}Переходим на VK ID…` : '<i aria-hidden="true">VK</i>Войти с VK ID';
+}
+function loginErr(msg) { $('loginErr').hidden = !msg; $('loginErrT').textContent = msg || ''; }
+async function loginDo(p) {
+  loginErr(null);
+  try {
+    await p; $('login').close(); onErr(null); refreshDaily();
+    const f = afterLogin; afterLogin = null; f?.();
+  } catch (e) { loginErr(e.message); }
+}
+// Telegram, основной способ — через бота (server/src/tgbot.js): открываем t.me/<бот>?start=<код>, человек подтверждает
+// вход кнопкой в чате, а мы раз в 2 с спрашиваем сервер. Номер телефона на сайте не нужен.
+let tgRun = null;   // { poll, timer, stop } текущего ожидания
+function tgStop() {
+  if (tgRun) { tgRun.stop = true; clearTimeout(tgRun.timer); tgRun = null; }
+  $('tgWait').hidden = true; $('tgSpin').innerHTML = '';
+}
+async function tgTick(run) {
+  if (run.stop) return;
+  try {
+    const r = await Net.tgBot.poll(run.poll);
+    if (run.stop) return;
+    if (!r.wait) { tgStop(); return loginDo(Promise.resolve(r)); }
+  } catch (e) {
+    if (run.stop) return;
+    if (e.status !== 0) { tgStop(); return loginErr(e.message); }   // 0 — нет связи: пробуем дальше
+  }
+  run.timer = setTimeout(() => tgTick(run), 2000);
+}
+$('tgBtn').onclick = async () => {
+  loginErr(null); tgStop();
+  // окно открываем сразу по нажатию (иначе браузер сочтёт его всплывающим и заблокирует), адрес — когда ответит сервер
+  const w = window.open('', '_blank');
+  try {
+    const r = await Net.tgBot.start();
+    const run = tgRun = { poll: r.poll, timer: 0, stop: false };
+    $('tgAgain').href = r.url; $('tgBotName').textContent = '@' + Net.auth.telegram;
+    $('tgSpin').innerHTML = spinner(18); $('tgWait').hidden = false;
+    if (w) { w.opener = null; w.location.href = r.url; }   // окно заблокировали — остаётся ссылка «Открыть ссылку ещё раз»
+    run.timer = setTimeout(() => tgTick(run), 2000);
+  } catch (e) { w?.close(); loginErr(e.message); }
+};
+// вернулись на вкладку из Telegram — спросить сразу, не дожидаясь таймера
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && tgRun && !tgRun.stop) { clearTimeout(tgRun.timer); tgTick(tgRun); }
+});
+// запасной способ — окно oauth.telegram.org (там спрашивают номер, подтверждение приходит в Telegram)
+$('tgAlt').onclick = () => {
+  loginErr(null);
+  const L = window.Telegram?.Login;
+  if (!L) return loginErr('Telegram ещё загружается — нажми через пару секунд');
+  // user — данные с подписью hash, их проверяет сервер; false — окно закрыли
+  L.auth({ bot_id: Net.auth.telegramId, lang: 'ru' }, user => { if (user) { tgStop(); loginDo(Net.telegram(user)); } });
+};
+$('guestBtn').onclick = () => loginDo(Net.guest());
+$('devF').onsubmit = e => { e.preventDefault(); loginDo(Net.dev($('devName').value)); };
+$('vkBtn').onclick = () => { loginErr(null); loginBusy(true); Net.vk().catch(e => { loginBusy(false); loginErr(e.message); }); };
+$('loginNo').onclick = () => { afterLogin = null; $('login').close(); };
+$('login').addEventListener('close', tgStop);
+// Пробел в окне входа — «Играть гостем» (если только фокус не на поле ввода или другой кнопке)
+$('login').addEventListener('keydown', e => {
+  if (e.code !== 'Space' || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.target.closest('input, textarea, button, a, iframe') || $('guestBox').hidden || $('guestBtn').disabled) return;
+  e.preventDefault(); $('guestBtn').click();
+});
+
+function openProf() {
+  const me = Net.me; if (!me) return;
+  $('nameIn').value = me.name; $('profErr').hidden = true;
+  const g = !!me.guest;
+  $('profAv').className = 'pf-av' + (g ? '' : ' u'); $('profAv').innerHTML = g ? icon('user', 26) : esc(initial(me.name));
+  $('profSub').innerHTML = g ? '<span class="pill g">гость</span>' : me.created && fmtSince(me.created) ? `<span class="pf-since">Играет с ${fmtSince(me.created)}</span>` : '';
+  $('profGuest').hidden = !g; $('profUser').hidden = g;
+  $('profLink').hidden = !Net.auth.telegram && !Net.auth.vk && !Net.auth.dev;
+  if (!g) {
+    $('pRate').textContent = fmtN(me.rating); $('pDuels').textContent = fmtN(me.duels); $('pWins').textContent = fmtN(me.wins);
+    const have = new Set(Net.links.map(l => l.provider));
+    const PV = { telegram: ['Telegram', '<i class="tg" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M21.5 4.3L2.9 11.5c-1 .4-1 1.6 0 1.9l4.6 1.5 1.8 5.6c.2.7 1.1.9 1.6.4l2.6-2.4 4.6 3.4c.6.4 1.4.1 1.6-.6l3.2-15.4c.2-.9-.6-1.6-1.4-1.4z"/></svg></i>'],
+      vk: ['VK ID', '<i class="vk" aria-hidden="true">VK</i>'], dev: ['Тестовый вход', '<i class="dv" aria-hidden="true">T</i>'] };
+    $('pLinks').innerHTML = ['telegram', 'vk', 'dev'].filter(p => p !== 'dev' || have.has('dev')).map(p => `<div class="pf-lk">${PV[p][1]}<b>${PV[p][0]}</b>`
+      + (have.has(p) ? `<span class="pf-ok">${icon('check', 16)}Привязан</span>` : Net.auth[p] ? `<button type="button" class="btn" data-link="${p}">Привязать</button>` : '<span class="off">скоро</span>') + '</div>').join('');
+  }
+  profExit(false);
+  $('prof').showModal();
+}
+const fmtSince = c => {
+  const t = typeof c === 'number' ? c : Date.parse(c); if (!t) return '';
+  const d = new Date(t), o = { day: 'numeric', month: 'long' }; if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric';
+  return d.toLocaleDateString('ru-RU', o);
+};
+// подтверждение выхода гостя: красный блок вместо нижней строки кнопок
+function profExit(on) { $('profExit').hidden = !on; $('profBar').hidden = on; if (on) $('exitNo').focus(); }
+$('nameF').onsubmit = async e => {
+  e.preventDefault();
+  try { await Net.rename($('nameIn').value); $('prof').close(); } catch (err) { $('profErr').hidden = false; $('profErr').textContent = err.message; }
+};
+$('profLink').onclick = () => { $('prof').close(); openLogin(); };
+$('pLinks').onclick = e => { if (e.target.closest('[data-link]')) { $('prof').close(); openLogin(); } };
+$('logoutBtn').onclick = () => { if (Net.me?.guest) profExit(true); else profLogout(); };
+$('exitNo').onclick = () => profExit(false);
+$('exitYes').onclick = () => profLogout();
+async function profLogout() { await Net.logout(); $('prof').close(); refreshDaily(); }
+$('profNo').onclick = () => $('prof').close();
+$('profX').onclick = () => $('prof').close();
+
+// ---------- таблицы ----------
+let BT = 'day';
+async function openBoard(tab = BT) {
+  BT = tab;
+  for (const b of $('bTabs').children) b.setAttribute('aria-selected', b.dataset.b === tab);
+  if (!$('board').open) $('board').showModal();
+  const day = tab === 'day';
+  $('board').classList.remove('out');
+  $('bFoot').textContent = day ? 'При равных очках выше тот, кто прошёл быстрее. Показываем до 100 мест, гостей нет.' : 'Показываем до 100 мест. Гостей в рейтинге нет.';
+  const empty = (t, s = '') => { $('bList').hidden = true; $('bEmpty').hidden = false; $('bEmptyT').textContent = t; $('bEmptyS').textContent = s; };
+  empty('Загружаем…'); $('bSub').textContent = '';
+  const isMe = id => !!Net.me && Net.me.id === id;
+  // строка таблицы: [место, имя, 3-я колонка, 4-я колонка]; своя — подсвечена и с пилюлей «ты»
+  const row = (place, name, c3, c4, me, cls = '') => `<div role="row" class="bd-row${me ? ' me' : ''}${cls}"><span role="cell"><span class="bd-rk${place <= 3 ? ' m' + place : ''}">${place}</span></span>`
+    + `<span role="cell" class="bd-nm"><span>${esc(name)}</span>${me ? '<span class="bd-you">ты</span>' : ''}</span><span role="cell" class="bd-c3">${c3}</span><span role="cell" class="bd-c4">${c4}</span></div>`;
+  const head = (c3, c4) => `<span>#</span><span>Игрок</span><span>${c3}</span><span>${c4}</span>`;
+  try {
+    if (day) {
+      const b = await Net.daily.board(); if (BT !== tab) return;
+      $('bSub').textContent = `Задание на ${fmtDate(b.date)} · доиграли ${b.count}` + (b.mine ? (b.mine.place ? ` · твоё место — ${b.mine.place}` : b.mine.review === 'pending' ? ' · твой результат на проверке' : b.mine.review === 'annulled' ? ' · твой результат аннулирован' : ' · гости в таблицу не попадают') : '');
+      if (!b.rows.length) return empty('Сегодня ещё никто не доиграл задание', 'Сыграй первым — твоё имя будет вверху таблицы.');
+      $('bHead').innerHTML = head('Время', 'Очки');
+      $('bRows').innerHTML = b.rows.map(r => row(r.place, r.name, fmtMs(r.ms), fmtN(r.total), isMe(r.id))).join('');
+      // своё место за первой сотней: отдельная строка под таблицей
+      const outside = !!b.mine?.place && !b.rows.some(r => isMe(r.id));
+      $('board').classList.toggle('out', outside); $('bOut').hidden = !outside;
+      if (outside) $('bOut').innerHTML = `<div class="bd-out">твоё место — за первой сотней</div>` + row(b.mine.place, Net.me.name, fmtMs(b.mine.ms), fmtN(b.mine.total), true, ' mine-out');
+    } else {
+      const t = await Net.top(); if (BT !== tab) return;
+      $('bSub').textContent = 'Эло по дуэлям. Рейтинг меняется, только если оба игрока не гости';
+      if (!t.rows.length) return empty('Рейтинговых дуэлей пока не было', 'Позови друга: дуэль идёт в рейтинг, если оба вошли через Telegram или VK.');
+      $('bHead').innerHTML = head('Победы', 'Рейтинг');
+      $('bRows').innerHTML = t.rows.map(r => row(r.place, r.name, `${r.wins} из ${r.duels}`, fmtN(r.rating), isMe(r.id))).join('');
+      $('bOut').hidden = true;
+    }
+    $('bEmpty').hidden = true; $('bList').hidden = false; $('bRows').scrollTop = 0;
+    $('bRows').setAttribute('aria-label', day ? 'Таблица задания дня' : 'Рейтинг дуэлей');
+  } catch (e) { empty(e.message); }
+}
+const fmtMs = ms => { const s = Math.round(ms / 1000); return s >= 3600 ? `${Math.floor(s / 3600)} ч ${Math.floor(s / 60) % 60} мин` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+$('bTabs').onclick = e => { const b = e.target.closest('button'); if (b) openBoard(b.dataset.b); };
+$('boardNo').onclick = () => $('board').close();
+$('bDay').onclick = () => openBoard('day');
+$('bTop').onclick = () => openBoard('top');
+
+// ---------- задание дня ----------
+$('dPlay').onclick = () => needLogin(startDaily);
+async function startDaily() {
+  let info;
+  try { info = await Net.daily.info(); } catch (e) { return onErr(e.message); }
+  ON.daily = info; renderOnline();
+  if (info.run?.finished) return openBoard('day');
+  const s = info.settings, ids = new Set(info.ids.map(String));
+  beginG({ mode: 'daily', date: info.date, set: 'daily', rounds: s.rounds, hard: s.hard, walk: s.walk, n: s.n, p: s.p,
+    pool: POOL.filter(l => ids.has(String(l.id))), ids, i: info.run?.round || 0, total: info.run?.total || 0, log: [], order: [], done: false });
+  nextRound();
+}
+// итоги задания: все раунды — из попытки на сервере (часть могла быть сыграна до перезагрузки), место — из таблицы
+async function dailyFinal(g) {
+  try {
+    const [info, b] = await Promise.all([Net.daily.info(), Net.daily.board(g.date)]);
+    if (G !== g) return;
+    if (info.run?.log) renderFinRows(info.run.log.map(x => ({ loc: byId.get(String(x.loc)), d: x.d, pts: x.pts, guessLoc: x.guess?.loc ?? null })), false);
+    const m = b.mine;
+    if (m?.place) {   // зелёный блок с кубком + время прохождения
+      $('finBadge').className = 'rbadge pl'; $('finBadge').hidden = false;
+      $('finBadge').querySelector('span').innerHTML = `Место ${m.place} <small>из ${b.count}</small>`;
+      const s = Math.round((m.ms || 0) / 1000);
+      $('finRec').textContent = m.ms ? `Время прохождения — ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '';
+    } else {
+      $('finRec').textContent = m?.review === 'pending' ? 'Результат на проверке: попадёт в таблицу, когда его засчитают'
+        : m?.review === 'annulled' ? 'Результат аннулирован и в таблицу не попадает' : '';
+      $('finGuest').hidden = !Net.me?.guest;
+    }
+    ON.daily = info; renderOnline();
+  } catch (e) { if (G === g) $('finRec').textContent = e.message; }
+}
+
+// ---------- дуэль ----------
+// всё состояние партии — у комнаты на сервере; сюда приходят её снимки (D.st), по ним и рисуем
+const D = { conn: null, st: null, off: 0, code: null, err: null };
+const oppOf = () => D.st?.players.find(p => p.id !== D.st.me) || null;
+const meOf = () => D.st?.players.find(p => p.id === D.st.me) || null;
+const okCode = c => /^[A-Z2-9]{6}$/.test(c);
+$('duelNew').onclick = () => needLogin(async () => {
+  try {
+    const code = await Net.duel.create({ rounds: +S.rounds, hard: S.hard, walk: S.walk, n: S.n, p: S.p, time: +(lsGet('rqgeo:oTime') || 90) });
+    duelOpen(code);
+  } catch (e) { onErr(e.message); }
+});
+$('joinF').onsubmit = e => {
+  e.preventDefault();
+  const c = $('joinCode').value.trim().toUpperCase();
+  if (!okCode(c)) return onErr('Код — 6 латинских букв и цифр, как в приглашении', true);
+  needLogin(() => duelOpen(c));
+};
+function duelOpen(code) {
+  duelClose(); onErr(null);
+  D.code = code; D.st = null; D.err = null; D.hostId = D.hostName = D.handFrom = null; D.lobOff = false; D.oppMsg = null; D.netLost = false;
+  history.replaceState(null, '', `${location.pathname}?duel=${code}`);
+  $('start').hidden = true; $('lobErr').hidden = true; setCopy(false);
+  renderLobby();   // без снимка комнаты — состояние «Подключаемся…»
+  D.conn = Net.duel.connect(code, duelMsg, duelStatus);
+}
+function duelClose() {
+  if (!D.conn) return;
+  if (D.st?.phase === 'lobby') D.conn.send({ t: 'leave' });
+  D.conn.close(); D.conn = null; D.st = null; netMsg(null);
+  if (qs.has('duel') || location.search.includes('duel=')) history.replaceState(null, '', location.pathname);
+}
+function duelStatus(s, why) {
+  if (s === 'reconnecting') { D.netLost = true; netMsg('Связь с сервером потеряна — переподключаемся…', false, 0, { icon: 'spin' }); }
+  else if (s === 'open') { D.netLost = false; netMsg(null); D.oppMsg = null; }
+  else if (s === 'closed') {
+    const msg = D.err || why || 'Связь с дуэлью закрыта';
+    D.conn = null; D.st = null; netMsg(null); toMenu(); onErr(msg);
+  }
+}
+function duelMsg(m) {
+  if (m.t === 'error') {
+    if (m.code === 'empty') $('lobErr').hidden = false;   // текст — по макету
+    else D.err = m.msg;
+    return;
+  }
+  if (m.t !== 'state') return;
+  D.st = m; D.off = m.now - Date.now();
+  if (m.phase === 'lobby') return renderLobby();
+  if (D.lobOff) { D.lobOff = false; netMsg(null); }   // сообщение «потерял связь» — только в лобби
+  // новая партия (первая или реванш)
+  if (!G || G.mode !== 'duel' || (G.ended && m.phase !== 'end')) {
+    const s = m.settings, ids = new Set(m.ids.map(String));
+    beginG({ mode: 'duel', code: m.code, set: 'duel', rounds: m.of, hard: s.hard, walk: s.walk, n: s.n, p: s.p, time: s.time,
+      pool: POOL.filter(l => ids.has(String(l.id))), ids, i: m.i, total: 0, log: [], order: [], cur: null, loaded: false });
+  }
+  duelSync();
+}
+// привести экран к снимку комнаты; вызывается на каждый снимок и после загрузки локации
+function duelSync() {
+  const st = D.st; if (!st || G?.mode !== 'duel' || st.phase === 'lobby') return;
+  const me = meOf(), opp = oppOf();
+  G.total = me?.total || 0; $('tot').textContent = fmtN(G.total);
+  const oDone = st.phase === 'play' && !!opp?.guessed, oOff = !!opp && !opp.online;
+  $('oppBox').classList.toggle('done', oDone); $('oppBox').classList.toggle('off', oOff);
+  $('oppName').textContent = oDone ? 'Соперник · ответил' : oOff ? 'Соперник · не в сети' : 'Соперник';
+  $('oppNm').textContent = opp?.name || 'Соперник'; $('oppNm').title = opp?.name || '';
+  $('oppIn').textContent = [...(opp?.name || 'С')][0].toUpperCase();
+  $('oppTot').textContent = fmtN(opp?.total || 0); $('oppOk').hidden = !oDone;
+  tick();
+  if (st.phase === 'end') { if (!G.ended) finish(); else renderDuelFinal(); return; }
+  if (G.cur?.i !== st.i) {   // новый раунд — грузим
+    const rv = Net.unveil(st.round.v); G.i = st.i; G.cur = { i: st.i, loc: rv.loc, spot: rv.spot }; G.loaded = false;
+    nextRound(); return;
+  }
+  if (!G.loaded || !R || R.i !== st.i) return;
+  if (st.phase === 'load') { if (!me?.loaded) D.conn?.send({ t: 'loaded', i: st.i }); renderDuelLoading(); return; }
+  if (!$('loading').hidden) showRound();
+  if (st.phase === 'play' && st.mine && !R.sent) { R.sent = true; R.guess = st.mine; updatePanel(); draw(); }
+  if (st.phase === 'reveal') {
+    if (!R.done) {
+      const res = st.results[st.i], mb = res?.by[st.me] || { guess: null, pts: 0, d: null };
+      R.guess = mb.guess;
+      showResult({ pts: mb.pts, d: mb.d, right: mb.d !== null, opp: opp ? res?.by[opp.id] || null : null });
+    }
+    if (me?.next) nextWait(true);
+  }
+  updatePanel();
+}
+function duelLoaded() {
+  G.loaded = true;
+  duelSync();
+}
+// таймер раунда по часам сервера; за 0,4 с до конца поставленная, но не отправленная отметка уходит сама
+const fmtMS = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+function tick() {
+  const st = D.st; if (!st || G?.mode !== 'duel') return;
+  const play = st.phase === 'play', total = st.settings?.time || G.time || 90;
+  const left = play ? Math.max(0, st.deadline - (Date.now() + D.off)) : null, sec = left === null ? null : Math.ceil(left / 1000);
+  // ячейка «Время»: красная на последних 10 с, снизу полоса — доля от времени раунда
+  $('tmBox').classList.toggle('low', sec !== null && sec <= 10);
+  $('tm').textContent = sec === null ? '—' : fmtMS(sec);
+  $('tmFill').style.width = left === null ? '0' : Math.min(100, left / (total * 1000) * 100) + '%';
+  $('tmPr').setAttribute('aria-valuemax', total); $('tmPr').setAttribute('aria-valuenow', sec ?? 0);
+  const opp = oppOf(), live = play && R && R.i === st.i && !R.done;
+  // красная плашка над картой: отметка стоит, но не отправлена
+  const l10 = !!live && !R.sent && !!R.guess && sec <= 10;
+  $('last10').hidden = !l10; if (l10) $('last10t').textContent = `${sec} с`;
+  // вуаль на карте после отправки: ждём соперника (или его возвращения)
+  if (!$('sentVeil').hidden) $('sentTxt').textContent = opp && !opp.online ? `Соперник не в сети · ждём до ${fmtMS(sec ?? 0)}` : 'Ответ принят — ждём соперника';
+  // соперник ответил первым — сообщение с живым отсчётом (пока не потеряна связь с сервером)
+  if (!D.netLost) {
+    if (play && opp?.guessed && !R?.sent && !R?.done) {
+      const tail = `${sec} с`;
+      if (D.oppMsg !== tail) { netMsg('Соперник ответил — осталось', false, 0, { icon: 'check', tail }); D.oppMsg = tail; }
+    } else if (D.oppMsg) { netMsg(null); D.oppMsg = null; }
+  }
+  if (!$('loading').hidden) renderDuelLoading();
+  if (left !== null && left < 400 && R && R.i === st.i && R.guess && !R.sent && !R.done) $('guess').click();
+}
+setInterval(tick, 250);
+// экран загрузки дуэли: «переносим обоих» → «ты готов, ждём соперника» (с отсчётом до старта без него) / «попробуем ещё раз»
+function renderDuelLoading() {
+  const st = D.st; if (!st || G?.mode !== 'duel' || $('loading').hidden) return;
+  const opp = oppOf(), left = Math.max(0, st.deadline - (Date.now() + D.off)), sec = Math.ceil(left / 1000);
+  if (G.ldErr) {
+    const peer = st.phase === 'play' && !!opp;
+    $('ldDEpeer').hidden = !peer;
+    if (peer) { $('ldDEn').textContent = opp.name; $('ldDEt').textContent = fmtMS(sec); }
+    return;
+  }
+  const wait = st.phase === 'load' && !!G.loaded;
+  $('ldBusy').hidden = wait; $('ldDW').hidden = !wait;
+  if (wait) {
+    $('ldDWn').textContent = opp?.name || 'Соперник'; $('ldDWt').textContent = fmtMS(sec);
+    $('ldDWbar').style.width = Math.min(100, left / 120000 * 100) + '%';
+  }
+}
+
+// слот игрока в лобби: аватар-инициал с точкой «в сети», «ты», «создал дуэль», «гость» / рейтинг, «не в сети»
+function lobSlot(p, st) {
+  if (!p) return `<div class="slot empty"><span class="av" aria-hidden="true">${icon('plus', 20)}</span><span>Отправь другу ссылку или код</span></div>`;
+  const me = p.id === st.me, off = !p.online;
+  return `<div class="slot ${me ? 'me' : 'opp'}${off ? ' off' : ''}"><span class="av" aria-hidden="true">${esc([...p.name][0].toUpperCase())}<span class="dot"></span></span>`
+    + `<div class="sbody"><div class="sname"><b>${esc(p.name)}</b>${me ? '<span class="you">ты</span>' : ''}</div>`
+    + `<div class="sinfo">${p.id === st.host ? `<span class="hostb">${icon('crown', 14)}создал дуэль</span>` : ''}`
+    + `${p.guest ? '<span class="gst">гость</span>' : `<span class="rt">рейтинг ${fmtN(p.rating)}</span>`}${off ? '<span class="offt">· не в сети</span>' : ''}</div></div></div>`;
+}
+const LOB_SKEL = '<div class="slot skel" aria-hidden="true"><span class="av"></span><span style="display: flex; flex-direction: column; gap: 8px"><span class="sk" style="width: 120px; height: 12px"></span><span class="sk" style="width: 80px; height: 10px; background: #E9EEF5"></span></span></div>';
+// лобби; без снимка комнаты (D.st === null) — состояние «Подключаемся…»
+function renderLobby() {
+  const st = D.st, pl = st?.players || [], host = !!st && st.host === st.me, second = !!st && !host;
+  for (const id of ['start', 'final', 'loading', 'bar', 'panel', 'veil']) $(id).hidden = true;
+  $('lobby').hidden = false;
+  // создатель сменился на тебя — синяя плашка с именем прежнего
+  if (st) {
+    if (D.hostId && D.hostId !== st.host && host) D.handFrom = D.hostName; else if (!host) D.handFrom = null;
+    D.hostId = st.host; D.hostName = pl.find(p => p.id === st.host)?.name ?? D.hostName;
+  }
+  const hand = host && D.handFrom;
+  $('lobHand').hidden = !hand;
+  if (hand) $('lobHand').innerHTML = `${icon('crown', 20)}<span><b>${esc(D.handFrom)} вышел — теперь создатель ты.</b> Можешь менять время на раунд и начать дуэль.</span>`;
+  const ready = !!st && pl.length >= 2, title = !st ? 'Подключаемся…' : !ready ? 'Ждём соперника' : host ? 'Соперник на месте' : 'Ждём, когда создатель начнёт';
+  const okIcon = ready && host;
+  if ($('lobT').dataset.k !== title + okIcon) {
+    $('lobT').dataset.k = title + okIcon;
+    $('lobT').innerHTML = (okIcon ? `<span class="okc" aria-hidden="true">${icon('check', 18)}</span>` : dsSpin(28)) + `<span>${title}</span>`;
+  }
+  $('lobInv').hidden = !host;
+  if (host) { $('lobCode').textContent = st.code; $('lobCode').setAttribute('aria-label', 'Код ' + [...st.code].join(' ')); }
+  const hostP = pl.find(p => p.id === st?.host) || pl[0], other = pl.find(p => p !== hostP);
+  $('lobPls').innerHTML = !st ? LOB_SKEL + '<div class="lobvs" aria-hidden="true">vs</div>' + LOB_SKEL : lobSlot(hostP, st) + '<div class="lobvs" aria-hidden="true">vs</div>' + lobSlot(other, st);
+  for (const b of $('lobTime').children) { b.setAttribute('aria-checked', !!st && +b.dataset.v === st.settings.time); b.disabled = !host; }
+  $('lobTime').classList.toggle('ro', second); $('lobTime').setAttribute('aria-readonly', second); $('lobRO').hidden = !second;
+  $('lobChips').innerHTML = st ? chipList(st.settings).map(t => `<span>${esc(t)}</span>`).join('') : '';
+  $('lobStart').hidden = !host; $('lobStart').disabled = pl.length < 2; $('lobNote').hidden = !host || pl.length >= 2;
+  $('lobWait').hidden = !second;
+  if (second && $('lobWait').dataset.k !== hostP?.name) { $('lobWait').dataset.k = hostP?.name; $('lobWait').innerHTML = `${dsSpin(18)}Начнёт ${esc(hostP?.name || 'создатель')}`; }
+  // соперник пропал из сети — сообщение сверху, пока не вернётся
+  const opp = pl.find(p => p.id !== st?.me);
+  if (host && opp && !opp.online) { D.lobOff = true; netMsg(`${opp.name} потерял связь — подождём или начинай без паузы`, false, 0, { icon: 'alert' }); }
+  else if (D.lobOff) { D.lobOff = false; netMsg(null); }
+}
+$('lobTime').onclick = e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  lsSet('rqgeo:oTime', b.dataset.v); D.conn?.send({ t: 'settings', settings: { time: +b.dataset.v } });
+};
+$('lobStart').onclick = () => { $('lobErr').hidden = true; D.conn?.send({ t: 'start' }); };
+$('lobLeave').onclick = () => toMenu();
+function setCopy(ok) {
+  const b = $('lobCopy'); b.classList.toggle('ok', ok);
+  b.innerHTML = (ok ? icon('check', 18) + 'Ссылка скопирована' : icon('copy', 18) + 'Скопировать ссылку');
+}
+let copyT = 0;
+$('lobCopy').onclick = async () => {
+  const url = `${location.origin}${location.pathname}?duel=${D.code}`;
+  clearTimeout(copyT);
+  try { await navigator.clipboard.writeText(url); setCopy(true); }
+  catch { $('lobCopy').classList.remove('ok'); $('lobCopy').textContent = url; }
+  copyT = setTimeout(() => setCopy(false), 2500);
+};
+function renderDuelFinal() {
+  const st = D.st, me = meOf(), opp = oppOf(); if (!st || !me) return;
+  $('sfCard').hidden = true; $('dfCard').hidden = false;
+  const win = st.winner === st.me, draw = st.winner === 0, lose = !win && !draw && !!opp, oName = opp?.name || 'Соперник';
+  $('dfTitle').textContent = win ? 'Победа!' : draw ? 'Ничья' : lose ? 'Поражение' : 'Итоги дуэли';
+  $('dfWin').hidden = !win;
+  const n = st.of || st.results.length;
+  $('dfKick').textContent = `Дуэль · ${n} ${plural(n, ['раунд', 'раунда', 'раундов'])}`;
+  const ini = s => esc(String(s || '?').trim().charAt(0).toUpperCase());
+  const crown = icon('crown', 20, 'crown');
+  $('dfVs').innerHTML = `<div class="dfp${win ? ' win' : ''}"><div class="dfn"><span class="dfa" aria-hidden="true">${ini(me.name)}</span><b>${esc(me.name)}</b><span class="dftag">ты</span>${win ? crown : ''}</div>`
+    + `<div class="dfs${lose ? ' dim' : ''}">${fmtN(me.total || 0)}</div></div><div class="vs" aria-hidden="true">vs</div>`
+    + `<div class="dfp r${lose ? ' win' : ''}"><div class="dfn">${lose ? crown : ''}${opp?.guest ? '<span class="dftag g">гость</span>' : ''}<b>${esc(oName)}</b><span class="dfa" aria-hidden="true">${ini(oName)}</span></div>`
+    + `<div class="dfs${win ? ' dim' : ''}">${fmtN(opp?.total || 0)}</div></div>`;
+  const rt = st.rating?.[st.me];
+  if (rt) {
+    const dl = rt.after - rt.before;
+    $('dfRate').className = 'dfrate';
+    $('dfRate').innerHTML = `${icon('trend', 18)}<span>Рейтинг: <b>${fmtN(rt.before)} → ${fmtN(rt.after)}</b></span><span class="dl${dl < 0 ? ' neg' : ''}">${dl < 0 ? '−' : '+'}${Math.abs(dl)}</span><span class="sm">Эло, за дуэль от 0 до 32</span>`;
+  } else {
+    $('dfRate').className = 'dfrate off';
+    $('dfRate').innerHTML = st.review ? `${icon('info', 18)}Рейтинг изменится после проверки партии`
+      : st.unrated === 'pair' ? `${icon('info', 18)}Дуэль без рейтинга: с этим соперником за сутки уже сыграно 3 рейтинговые дуэли`
+      : `${icon('info', 18)}Дуэль без рейтинга: кто-то из игроков — гость`;
+  }
+  $('dfRows').innerHTML = st.results.map((r, i) => {
+    const b = r.by[st.me] || {}, o = (opp && r.by[opp.id]) || {}, mp = b.pts || 0, op = o.pts || 0, w = mp > op, l = mp < op;
+    const miss = b.d != null ? missTxt(b.d) : b.guess ? 'не та локация' : '—';
+    return `<tr><td><span class="rn${w ? ' me' : l ? ' op' : ''}" title="${w ? 'Раунд взял ты' : l ? 'Раунд взял соперник' : 'Ничья в раунде'}">${i + 1}</span></td>`
+      + `<td class="ln">${esc(byId.get(String(r.loc))?.name ?? '?')}</td><td class="miss">${miss}</td>`
+      + `<td class="ov${l ? ' w' : ''}">${fmtN(op)}</td>`
+      + `<td><div class="dfpts${w ? ' w' : ''}"><div class="bar"><i style="width: ${mp ? Math.max(2, mp / 50) : 0}%"></i></div><span>${fmtN(mp)}</span></div></td></tr>`;
+  }).join('');
+  $('dfChips').innerHTML = [...chipList(st.settings), `${st.settings.time} с на раунд`].map(t => `<span>${esc(t)}</span>`).join('');
+  // кнопка реванша: соперник ушёл > ты нажал > соперник уже нажал > обычная
+  const b = $('rmBtn'), kbd = '<kbd>Пробел</kbd>', spin = '<svg class="spin" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#B9C6D6" stroke-width="2.5"/><path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>';
+  if (!opp?.online) { b.className = 'btn btn-primary btn-l rm-left'; b.disabled = true; b.innerHTML = `${icon('exit', 18)}Соперник ушёл`; }
+  else if (me.rematch) { b.className = 'btn btn-primary btn-l rm-wait'; b.disabled = true; b.innerHTML = `${spin}Ждём соперника…`; }
+  else if (opp.rematch) { b.className = 'btn btn-primary btn-l rm-asked'; b.disabled = false; b.innerHTML = `<span class="rma" aria-hidden="true">${ini(oName)}</span>Реванш — соперник ждёт${kbd}`; }
+  else { b.className = 'btn btn-primary btn-l'; b.disabled = false; b.innerHTML = `Реванш${kbd}`; }
+}
+
+// ---------- старт ----------
+renderOnline();
+Net.init().then(async () => {
+  ON.tried = true; renderOnline();
+  if (Net.authError) onErr('Вход не удался: ' + Net.authError);
+  if (!Net.ok) return;
+  await refreshDaily();
+  const code = (qs.get('duel') || '').toUpperCase();
+  if (okCode(code)) {
+    if (Net.me) return duelOpen(code);
+    // окно входа по приглашению: имя создателя — из комнаты (если комнаты нет, окно всё равно покажем, ошибку даст сам вход в дуэль)
+    let host = ''; try { const p0 = (await Net.duel.info(code)).players?.[0]; host = (typeof p0 === 'string' ? p0 : p0?.name) || ''; } catch { }
+    history.replaceState(null, '', location.pathname);   // отмена входа не должна снова звать в дуэль после обновления; duelOpen вернёт код в адрес
+    needLogin(() => duelOpen(code), undefined, { invite: host || true });
+  }
+});
+</script>
+</body>
+</html>

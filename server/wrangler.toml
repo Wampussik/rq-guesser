@@ -1,0 +1,55 @@
+# Cloudflare Worker геогессера: API + комнаты дуэлей. Описание — README.md.
+name = "rq-guesser"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+# Источники страниц игры, которым можно ходить в API (CORS) и куда можно вернуться после входа через VK ID.
+# На сайте сюда — адрес сайта (https://….workers.dev или свой домен). Локальные адреса — в .dev.vars.
+[vars]
+ALLOWED_ORIGINS = "https://rq-guesser.wasmpussik.workers.dev"
+# вход через Telegram: имя бота (без @); токен — секрет TG_BOT_TOKEN, домен бота задан у @BotFather (/setdomain)
+TG_BOT_NAME = "rq_guesser_bot"
+
+# Сайт целиком — этот Worker: статика из dist/site (собирает rq_render/tools/build_site.py) вместе с файлами
+# локаций a/…, код (src/index.js) — только /api/*. Лимиты бесплатного плана: 20 тыс. файлов, 25 МиБ на файл
+# (большие файлы сборка режет на части). Не влезем — см. extras/r2/README.md.
+[assets]
+directory = "../dist/site"
+run_worker_first = ["/api/*"]
+# адреса как есть: geo.html не переадресуется на /geo (ссылки-приглашения и возврат после входа — с .html)
+html_handling = "none"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rq-guesser"
+# при первой выкладке: npx wrangler d1 create rq-guesser — и вписать сюда выданный database_id
+database_id = "f85ddf58-a795-4ee6-9410-61da1611a702"
+migrations_dir = "migrations"
+
+# Ограничение частоты запросов с одного IP (src/index.js, limit): флуд не должен съесть бесплатные лимиты D1 и Workers.
+# RL_API — все запросы /api/* (кроме webhook Telegram), RL_STRICT — дополнительно входы и создание дуэлей.
+# namespace_id — любое число, уникальное в аккаунте Cloudflare; period — только 10 или 60 секунд.
+[[ratelimits]]
+name = "RL_API"
+namespace_id = "7301"
+simple = { limit = 120, period = 60 }
+
+[[ratelimits]]
+name = "RL_STRICT"
+namespace_id = "7302"
+simple = { limit = 10, period = 60 }
+
+[[durable_objects.bindings]]
+name = "DUEL"
+class_name = "DuelRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DuelRoom"]
+
+# Секреты (npx wrangler secret put ИМЯ), в файлы не пишутся:
+#   TICKET_SECRET     — любая длинная случайная строка (подпись билетов в комнаты дуэлей), обязателен
+#   ADMIN_KEY         — длинная случайная строка, ключ страницы проверки партий /api/admin; без него страница выключена
+#   DAILY_SALT        — любая длинная случайная строка (чтобы раунды будущих дней нельзя было посчитать)
+#   TG_BOT_TOKEN      — токен бота от @BotFather (вход через Telegram); вместе с переменной TG_BOT_NAME
+#   VK_CLIENT_SECRET  — защищённый ключ приложения VK ID, если нужен; вместе с переменными VK_APP_ID, VK_REDIRECT_URI

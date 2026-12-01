@@ -1,0 +1,7 @@
+three.js r160 (npm three@0.160.0), только нужные файлы.
+Взято из npm pack three@0.160.0 09.11.2026. Лицензия MIT — LICENSE.
+sha256 build/three.module.js: 76dea8151bc9352aef3528b4262e249b2604f62543828328db978d060d61a495
+
+Добавлено 28.11.2026 из того же npm pack three@0.160.0 (для HD-режима вьюера, hd.js):
+examples/jsm/postprocessing/{EffectComposer,RenderPass,ShaderPass,MaskPass,Pass,OutputPass,UnrealBloomPass,GTAOPass,SMAAPass}.js,
+examples/jsm/shaders/{CopyShader,OutputShader,LuminosityHighPassShader,GTAOShader,PoissonDenoiseShader,SMAAShader}.js, examples/jsm/math/SimplexNoise.js

@@ -1,0 +1,14 @@
+{
+  "name": "rq-guesser-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pool": "py -3 tools/make_pool.py",
+    "db:local": "wrangler d1 migrations apply rq-guesser --local",
+    "dev": "wrangler dev --port 8787",
+    "test": "node --test test/"
+  },
+  "devDependencies": {
+    "wrangler": "^4.158.0"
+  }
+}

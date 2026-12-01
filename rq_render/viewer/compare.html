@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RQ: оригинал и HD</title>
+<!-- Сравнение «до/после»: два вьюера друг над другом (оригинал и ?hd=1), шторка делит экран, камеры
+     синхронны — управлять можно любой половиной, вторая повторяет. compare.html?loc=126407 -->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #111; font: 13px system-ui, sans-serif; color: #eee; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+  #hd { clip-path: inset(0 0 0 var(--x, 50%)); }
+  #bar { position: fixed; top: 0; bottom: 0; left: var(--x, 50%); width: 0; z-index: 2; }
+  #bar::before { content: ''; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: #fffc; box-shadow: 0 0 8px #000a; }
+  #knob { position: absolute; top: 50%; left: -16px; width: 32px; height: 32px; margin-top: -16px; border-radius: 50%; background: #fff; color: #222;
+    display: grid; place-items: center; cursor: ew-resize; box-shadow: 0 1px 6px #000a; font-weight: 700; user-select: none; touch-action: none; }
+  .tag { position: fixed; top: 10px; z-index: 2; padding: 4px 10px; border-radius: 4px; background: #000a; pointer-events: none; }
+  #tL { left: 10px; } #tR { right: 10px; }
+  #tools { position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 2; background: #000a; padding: 6px 10px; border-radius: 6px; display: flex; gap: 10px; align-items: center; }
+  #tools button { font: inherit; }
+</style>
+</head>
+<body>
+<iframe id="orig"></iframe>
+<iframe id="hd"></iframe>
+<div id="bar"><div id="knob" title="тянуть — сдвинуть шторку">⇆</div></div>
+<div class="tag" id="tL">Оригинал (DDS, Lambert)</div>
+<div class="tag" id="tR">Нейро-HD (Real-ESRGAN ×4, PBR, AO, bloom)</div>
+<div id="tools"><button id="bPanel">панель HD</button> <button id="bShot">снимок</button> <small style="opacity:.7">ЛКМ — вращение, ПКМ — сдвиг, колесо, WASD; шторку — мышью</small></div>
+<script>
+const loc = new URLSearchParams(location.search).get('loc') || '126407';
+const fo = document.getElementById('orig'), fh = document.getElementById('hd');
+fo.src = `index.html?loc=${loc}&bare`; fh.src = `index.html?loc=${loc}&hd=1&bare`;
+// шторка
+const root = document.documentElement, knob = document.getElementById('knob');
+let drag = false;
+knob.onpointerdown = e => { drag = true; knob.setPointerCapture(e.pointerId); };
+knob.onpointermove = e => { if (drag) root.style.setProperty('--x', Math.max(0, Math.min(100, e.clientX / innerWidth * 100)) + '%'); };
+knob.onpointerup = () => { drag = false; };
+// синхронизация камер: кто сдвинулся с прошлого кадра — тот ведущий
+const st = f => { const r = f.contentWindow?.rq; return r && r.camera ? r : null; };
+const key = r => [...r.camera.position.toArray(), ...r.controls.target.toArray()].map(v => v.toFixed(4)).join();
+let last = '', posed = false;
+function sync() {
+  const a = st(fo), b = st(fh);
+  if (a && b) {
+    if (!posed) { posed = true; b.camera.position.copy(a.camera.position); b.controls.target.copy(a.controls.target); b.controls.update(); last = key(a); }
+    const ka = key(a), kb = key(b);
+    const [src, dst] = ka !== last ? [a, b] : kb !== last ? [b, a] : [null, null];
+    if (src) { dst.camera.position.copy(src.camera.position); dst.controls.target.copy(src.controls.target); dst.controls.update(); last = key(src); }
+  }
+  requestAnimationFrame(sync);
+}
+requestAnimationFrame(sync);
+document.getElementById('bPanel').onclick = () => { const h = fh.contentDocument?.getElementById('hud'); if (h) h.style.display = h.style.display === 'none' ? '' : 'none'; };
+// снимок: левая половина из оригинала, правая из HD, по текущей шторке
+document.getElementById('bShot').onclick = () => {
+  const a = fo.contentDocument.querySelector('canvas'), b = fh.contentDocument.querySelector('canvas');
+  const c = document.createElement('canvas'); c.width = a.width; c.height = a.height; const g = c.getContext('2d');
+  const x = Math.round(parseFloat(getComputedStyle(root).getPropertyValue('--x') || '50') / 100 * c.width);
+  g.drawImage(a, 0, 0); g.drawImage(b, x, 0, c.width - x, c.height, x, 0, c.width - x, c.height);
+  g.fillStyle = '#fff'; g.fillRect(x - 1, 0, 2, c.height);
+  const l = document.createElement('a'); l.download = `rq-${loc}-compare.png`; l.href = c.toDataURL('image/png'); l.click();
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Карта мира — проверка</title>
+<style>
+  html, body { height: 100%; margin: 0; background: #1c1c20; color: #eee; font: 14px system-ui, sans-serif }
+  #bar { padding: 8px 12px; height: 20px }
+  #map { position: absolute; left: 0; right: 0; top: 36px; bottom: 0 }
+</style>
+</head>
+<body>
+<div id="bar">Выбрано: <b id="sel">—</b> · <label><input type="checkbox" id="odd"> выключить регионы с нечётным ID</label></div>
+<div id="map"></div>
+<script src="worldmap.js"></script>
+<script src="locations.js"></script>
+<script type="module">
+import { worldPicker } from './worldpick.js';
+const exported = new Set(window.RQ_LOCS.map(l => String(l.id)));
+const odd = document.getElementById('odd');
+const wp = worldPicker(document.getElementById('map'), {
+  world: window.RQ_WORLD, locs: window.RQ_LOCS,
+  isOn: id => exported.has(String(id)) && !(odd.checked && id % 2),
+  onPick: id => { document.getElementById('sel').textContent = id; wp.setSelected(id) },
+});
+odd.onchange = () => wp.refresh();
+window.wp = wp;
+</script>
+</body>
+</html>

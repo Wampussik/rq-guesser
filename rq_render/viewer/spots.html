@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Точки старта</title>
+<!-- Служебная страница (только локально, через server.py): для задания дня и дуэлей сервер выбирает точку старта сам,
+     из заранее найденных. Здесь они ищутся тем же кодом, что и в одиночной игре (spot.js → pickSpot): каждая локация
+     грузится во вьюер, находится K точек, результат сохраняется в spots.json. Потом server/tools/make_pool.py
+     собирает из него server/src/pool.json.
+     Параметры: ?k=24 — точек на локацию; ?only=13519,887313 — только эти; ?redo — пересчитать уже найденные. -->
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; color: #14243A; background: #F2F7FC; }
+  #view { position: fixed; right: 16px; bottom: 16px; width: 480px; height: 300px; border: 1px solid #D5DEEA; }
+  #log { white-space: pre-wrap; font: 12px/1.45 Consolas, monospace; max-height: 70vh; overflow: auto; background: #fff; padding: 8px; border: 1px solid #D5DEEA; }
+  button { font: inherit; padding: 6px 14px; }
+</style>
+<script src="locations.js"></script>
+</head>
+<body>
+<h1>Точки старта для сервера</h1>
+<p id="st">Готовлю…</p>
+<p><button id="go">Начать</button> <button id="stop" disabled>Остановить</button></p>
+<div id="log"></div>
+<iframe id="view" title="вьюер"></iframe>
+<script type="module">
+import { locGeo, loadAdmin, rateOf } from './calib.js';
+import { pickSpot } from './spot.js';
+
+const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
+const K = Math.max(4, Math.min(64, +Q.get('k') || 24)), ONLY = Q.get('only')?.split(',').map(s => s.trim()), REDO = Q.has('redo');
+const log = s => { $('log').textContent += s + '\n'; $('log').scrollTop = 1e9; };
+const ADMIN = await loadAdmin();
+// тот же отбор, что в geo.html (POOL)
+const POOL = (window.RQ_LOCS || []).filter(l => l.map && l.minimap && l.bound && Math.max(l.bound[2] - l.bound[0], l.bound[3] - l.bound[1]) >= 8 && !rateOf(ADMIN, l.id).off);
+const DATA = await (await fetch('spots.json', { cache: 'no-store' })).json();
+DATA.locs ||= {};
+const todo = POOL.filter(l => (!ONLY || ONLY.includes(String(l.id))) && (REDO || !DATA.locs[l.id]?.length));
+$('st').textContent = `Локаций в игре: ${POOL.length}, уже с точками: ${POOL.filter(l => DATA.locs[l.id]?.length).length}, к обработке: ${todo.length}, точек на локацию: ${K}`;
+
+function loadView(id) {
+  return new Promise((resolve, reject) => {
+    const old = $('view'), fr = document.createElement('iframe'); fr.id = 'view'; fr.title = 'вьюер';
+    const t = setTimeout(() => { removeEventListener('message', h); reject(new Error('не загрузилась за 3 минуты')); }, 180000);
+    const h = e => {
+      if (e.source !== fr.contentWindow || !['ready', 'error'].includes(e.data?.rq)) return;
+      clearTimeout(t); removeEventListener('message', h);
+      e.data.rq === 'ready' ? resolve(fr.contentWindow) : reject(new Error(e.data.msg));
+    };
+    addEventListener('message', h);
+    fr.src = `index.html?geo&loc=${id}`; old.replaceWith(fr);
+  });
+}
+const save = () => fetch('api/spots', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...DATA, updated: new Date().toISOString() }) })
+  .then(r => { if (!r.ok) throw new Error('сохранение: HTTP ' + r.status); });
+const r2 = v => Math.round(v * 100) / 100;
+
+let stop = false;
+$('stop').onclick = () => { stop = true; $('stop').disabled = true; };
+$('go').onclick = async () => {
+  $('go').disabled = true; $('stop').disabled = false;
+  let n = 0;
+  for (const loc of todo) {
+    if (stop) break;
+    const t0 = performance.now();
+    try {
+      const [win, geo] = await Promise.all([loadView(loc.id), locGeo(loc, ADMIN)]);
+      const out = [], seen = new Set(); let poor = 0;
+      for (let k = 0; k < K * 3 && out.length < K; k++) {
+        const s = pickSpot(win.rq, geo, loc);
+        if (s.poor) { poor++; continue; }   // обзор загорожен со всех сторон — не берём
+        const key = `${Math.round(s.x / 4)},${Math.round(s.y / 4)}`; if (seen.has(key)) continue;   // не ближе ~4 единиц друг к другу
+        seen.add(key); out.push([r2(s.x), r2(s.y), r2(s.z), Math.round(s.az * 1000) / 1000]);
+      }
+      DATA.locs[loc.id] = out;
+      await save();
+      log(`${++n}/${todo.length}  ${loc.id} ${loc.name}: ${out.length} точек${poor ? `, загорожено ${poor}` : ''}, ${((performance.now() - t0) / 1000).toFixed(1)} с`);
+    } catch (e) {
+      log(`${++n}/${todo.length}  ${loc.id} ${loc.name}: ОШИБКА ${e.message}`);
+    }
+  }
+  const fr = document.createElement('iframe'); fr.id = 'view'; $('view').replaceWith(fr);
+  log(stop ? 'Остановлено.' : 'Готово. Дальше: server/tools/make_pool.py (или «npm run pool» в папке server).');
+  $('go').disabled = false; $('stop').disabled = true; stop = false;
+};
+</script>
+</body>
+</html>

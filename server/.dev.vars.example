@@ -1,0 +1,8 @@
+# Скопировать в .dev.vars (только для локального запуска, в выкладку не попадает)
+ALLOWED_ORIGINS = "http://127.0.0.1:8765,http://localhost:8765,http://127.0.0.1:8790"
+DEV_LOGIN = "1"
+TICKET_SECRET = "local-dev-only-ticket-secret"
+DAILY_SALT = "local-dev-only"
+ADMIN_KEY = "local-dev-only-admin"
+# TG_BOT_NAME = "имя_бота"   TG_BOT_TOKEN = "…"   — Telegram проверяется только на настоящем домене
+# VK_APP_ID = "…"   VK_REDIRECT_URI = "https://…/api/auth/vk/callback"   VK_CLIENT_SECRET = "…"

@@ -1,0 +1,1142 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>RQ GeoGuesser · Админка</title>
+<!-- Дизайн — холст «RQ GeoGuesser», страница «Админка», артборды A1–A7.
+     Токены --rq-* те же, что в geo.html, плюс цвета уровней сложности и слоёв карты (A7 «Дополнение к мини-гайду»). -->
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<style>
+  :root {
+    --rq-bg: #F2F7FC; --rq-surface-2: #F3F7FC; --rq-track: #EBF1F8; --rq-border: #D5DEEA; --rq-line: #E1E8F1; --rq-row-line: #E8EEF5;
+    --rq-text: #14243A; --rq-text-2: #4A5B72; --rq-text-3: #5F6F85; --rq-text-off: #8A97A8; --rq-ink: #33445C;
+    --rq-accent: #1A66D6; --rq-accent-hover: #1557BA; --rq-accent-soft: #E6F0FD; --rq-accent-ink: #0F4FAE;
+    --rq-success: #17784B; --rq-success-soft: #E3F4EA; --rq-warning: #A85A00; --rq-warning-soft: #FDF2E2; --rq-warning-ink: #7A4300;
+    --rq-danger: #C8372D; --rq-danger-soft: #FBE9E7; --rq-danger-ink: #8E2A22; --rq-danger-outline: #E3B4AE;
+    --rq-level-1-bg: #FFFFFF; --rq-level-1-bd: #9AA9BC; --rq-level-1-fg: #14243A;
+    --rq-level-2-bg: #FDF2E2; --rq-level-2-bd: #E2B271; --rq-level-2-fg: #7A4300;
+    --rq-level-3-bg: #FBE9E7; --rq-level-3-bd: #E3A39C; --rq-level-3-fg: #8E2A22;
+    --rq-dist-1: #9AA9BC; --rq-dist-2: #E2B271; --rq-dist-3: #D9655B;
+    --rq-workspace: #E8EEF5; --rq-scrim: rgba(20, 36, 58, .36);
+    --sh-sm: 0 1px 2px rgba(16, 40, 80, .12), 0 0 0 1px rgba(16, 40, 80, .06);
+    --sh-lg: 0 24px 64px rgba(16, 40, 80, .18), 0 0 0 1px rgba(16, 40, 80, .08);
+    --sh-xl: 0 32px 96px rgba(16, 40, 80, .32);
+    --font: Manrope, 'Segoe UI', system-ui, sans-serif; --font-d: Cormorant, Georgia, serif; --font-m: 'Cascadia Mono', Consolas, ui-monospace, monospace;
+    --pad: 24px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--rq-bg); color: var(--rq-text); font: 14px/1.4 var(--font); }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  [hidden] { display: none !important; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--rq-accent); outline-offset: 2px; }
+  a { color: var(--rq-accent); } a:hover { color: var(--rq-accent-hover); }
+  .mono { font-family: var(--font-m); font-weight: 500; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .grow { flex: 1; }
+  kbd { font: 500 11px/1 var(--font-m); padding: 3px 5px; border-radius: 4px; background: var(--rq-surface-2); border: 1px solid var(--rq-border); color: var(--rq-ink); }
+  .vsep { width: 1px; height: 24px; background: var(--rq-line); margin: 0 4px; flex-shrink: 0; }
+
+  /* кнопки и поля, 32 px */
+  .b { height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--rq-border); background: #fff; color: var(--rq-ink);
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: 600 13px/1 var(--font); white-space: nowrap; flex-shrink: 0; }
+  .b:hover:not(:disabled) { background: var(--rq-surface-2); color: var(--rq-text); }
+  .b:disabled { color: var(--rq-text-off); }
+  .b.pri { border: 0; background: var(--rq-accent); color: #fff; font-weight: 700; }
+  .b.pri:hover:not(:disabled) { background: var(--rq-accent-hover); color: #fff; }
+  .b.pri kbd { color: inherit; background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .45); }
+  .b.out { border-color: var(--rq-accent); color: var(--rq-accent); font-weight: 700; }
+  .b.danger { border-color: var(--rq-danger-outline); color: var(--rq-danger); }
+  .b.danger:hover:not(:disabled) { background: var(--rq-danger-soft); color: var(--rq-danger); }
+  .b.danger:disabled { border-color: var(--rq-border); color: var(--rq-text-off); }
+  .b.ghost { border-color: transparent; background: transparent; }
+  .b[aria-pressed=true], .b[aria-expanded=true] { border-color: var(--rq-accent); background: var(--rq-accent-soft); color: var(--rq-accent-ink); }
+  .b.l { height: 36px; padding: 0 12px; font-size: 14px; }
+  .ib { width: 32px; padding: 0; }
+  .field { position: relative; display: block; flex-shrink: 0; }
+  .field > svg { position: absolute; left: 10px; top: 8px; color: var(--rq-text-2); pointer-events: none; }
+  .field > kbd { position: absolute; right: 8px; top: 7px; pointer-events: none; }
+  .inp { width: 100%; height: 32px; padding: 0 10px 0 34px; border-radius: 8px; border: 1px solid var(--rq-border); background: #fff; font: 500 14px/1 var(--font); color: var(--rq-text); outline: none; }
+  .inp:focus { border-color: var(--rq-accent); box-shadow: 0 0 0 1px var(--rq-accent), 0 0 0 4px rgba(26, 102, 214, .22); }
+  .inp::-webkit-search-cancel-button { display: none; }
+  .sel { position: relative; display: inline-flex; flex-shrink: 0; }
+  .sel select { appearance: none; height: 32px; padding: 0 28px 0 10px; border-radius: 8px; border: 1px solid var(--rq-border); background: #fff; font: 600 13px/1 var(--font); color: var(--rq-text); cursor: pointer; }
+  .sel > svg { position: absolute; right: 8px; top: 9px; pointer-events: none; color: var(--rq-text-2); }
+  .sel.ic select { padding-left: 32px; }
+  .sel.ic > svg:first-child { left: 10px; right: auto; }
+  .sel select.lv2 { background: var(--rq-level-2-bg); border-color: var(--rq-level-2-bd); color: var(--rq-level-2-fg); font-weight: 700; }
+  .sel select.lv3 { background: var(--rq-level-3-bg); border-color: var(--rq-level-3-bd); color: var(--rq-level-3-fg); font-weight: 700; }
+  /* сегменты-радио в треке */
+  .tr { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--rq-surface-2); box-shadow: inset 0 0 0 1px var(--rq-line); flex-shrink: 0; }
+  .tr > button { height: 28px; padding: 0 10px; border: 0; border-radius: 4px; background: transparent; color: var(--rq-text-2);
+    display: flex; align-items: center; justify-content: center; gap: 6px; font: 600 13px/1 var(--font); white-space: nowrap; }
+  .tr > button:hover { color: var(--rq-text); }
+  .tr > button[aria-checked=true] { background: #fff; color: var(--rq-text); box-shadow: var(--sh-sm); }
+  .tr .n { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--rq-text-3); }
+  .badge { height: 20px; padding: 0 6px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; white-space: nowrap; flex-shrink: 0;
+    background: #EEF3F9; color: var(--rq-text-2); }
+  .badge.ok { background: var(--rq-success-soft); color: var(--rq-success); }
+  .badge.warn { background: var(--rq-warning-soft); color: var(--rq-warning-ink); }
+  .badge.off { background: var(--rq-ink); color: #fff; }
+  .badge.kind { background: #fff; color: var(--rq-ink); box-shadow: inset 0 0 0 1px var(--rq-border); }
+  .badge.l { height: 22px; padding: 0 8px; }
+  .switch { width: 36px; height: 20px; border-radius: 999px; border: 0; padding: 2px; flex-shrink: 0; display: flex; background: #B9C6D6; }
+  .switch::after { content: ''; width: 16px; height: 16px; border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgba(16, 40, 80, .3); transition: transform .15s; }
+  .switch[aria-checked=true] { background: var(--rq-text); }
+  .switch[aria-checked=true]::after { transform: translateX(16px); }
+
+  /* ---------- шапка ---------- */
+  header { height: 56px; flex-shrink: 0; padding: 0 var(--pad); display: flex; align-items: center; gap: 32px; background: #fff; border-bottom: 1px solid var(--rq-line); }
+  .brand { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+  .brand b { font-family: var(--font-d); font-weight: 700; font-size: 22px; line-height: 1; }
+  .brand span { font-size: 14px; font-weight: 600; color: var(--rq-text-2); }
+  nav { align-self: stretch; display: flex; gap: 4px; }
+  .tab { height: 56px; padding: 0 12px; border: 0; background: transparent; display: flex; align-items: center; gap: 8px; font: 600 14px/1 var(--font); color: var(--rq-text-2); }
+  .tab:hover { color: var(--rq-text); }
+  .tab[aria-selected=true] { color: var(--rq-text); box-shadow: inset 0 -2px 0 var(--rq-accent); }
+  .tab .cnt { font-size: 12px; font-weight: 700; padding: 2px 6px; border-radius: 999px; font-variant-numeric: tabular-nums; background: #EEF3F9; color: var(--rq-text-2); }
+  .tab[aria-selected=true] .cnt { background: var(--rq-accent-soft); color: var(--rq-accent-ink); }
+  .golink { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+  #save { height: 32px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 8px; font-size: 13px; font-weight: 600; white-space: nowrap; background: var(--rq-surface-2); }
+  #save .dotok { width: 8px; height: 8px; border-radius: 999px; background: var(--rq-success); box-shadow: 0 0 0 3px #CDEBD9; }
+  #save .t { font: 500 12px var(--font-m); color: var(--rq-text-2); }
+  #save[data-st=saving] { background: #EEF5FE; color: var(--rq-accent-ink); }
+  #save[data-st=error], #save[data-st=file] { background: var(--rq-danger-soft); color: var(--rq-danger-ink); padding-right: 4px; }
+  #save[data-st=file] { padding-right: 12px; }
+  #save button { height: 24px; padding: 0 8px; border-radius: 4px; border: 1px solid var(--rq-danger-outline); background: #fff; font: 700 12px/1 var(--font); color: var(--rq-danger-ink); }
+  #fileBanner { height: 44px; flex-shrink: 0; padding: 0 var(--pad); display: flex; align-items: center; gap: 12px; background: var(--rq-danger); color: #fff; font-size: 14px; font-weight: 600; }
+  #fileBanner .mono { font-size: 12px; opacity: .9; }
+  main { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+
+  /* ---------- сложность ---------- */
+  #types { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+  .tools { position: relative; z-index: 2; flex-shrink: 0; padding: 12px var(--pad); display: flex; flex-direction: column; gap: 10px; background: #fff;
+    border-bottom: 1px solid var(--rq-line); box-shadow: 0 1px 2px rgba(16, 40, 80, .06); }
+  .trow { display: flex; align-items: center; gap: 12px; }
+  #q { width: 280px; } #q .inp { padding-right: 32px; }
+  .bulk { display: flex; align-items: center; gap: 8px; }
+  .bulk .lbl { font-size: 13px; font-weight: 600; color: var(--rq-text-2); white-space: nowrap; }
+  #bulkMenuBtn { display: none; }
+  .stats { display: flex; align-items: center; gap: 24px; font-size: 13px; color: var(--rq-ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
+  .stats b { color: var(--rq-text); }
+  .dist { display: flex; align-items: center; gap: 8px; }
+  .dist > span:first-child { font-weight: 600; color: var(--rq-text-2); }
+  .dbar { width: 120px; height: 8px; border-radius: 999px; overflow: hidden; display: flex; gap: 1px; background: #fff; box-shadow: inset 0 0 0 1px var(--rq-line); }
+  .dbar i { height: 100%; }
+  .dist .mono { font-size: 12px; }
+  #grid { flex: 1; min-height: 0; overflow: auto; padding: var(--pad); display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(288px, 1fr)); align-content: start; }
+  .blank { flex: 1; display: grid; place-items: center; padding: 24px; }
+  .blank > div { width: 520px; max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; }
+  .blank .ico { width: 64px; height: 64px; border-radius: 16px; background: #EEF3F9; color: var(--rq-text-2); display: grid; place-items: center; }
+  .blank .ico.acc { background: var(--rq-accent-soft); color: var(--rq-accent); }
+  .blank h2 { margin: 0; font-family: var(--font-d); font-weight: 600; font-size: 32px; line-height: 1.1; }
+  .blank p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--rq-text-2); }
+  .blank .acts { display: flex; align-items: center; gap: 8px; }
+
+  /* карточка */
+  .card { padding: 12px; border-radius: 12px; display: flex; flex-direction: column; gap: 12px; background: #fff; border: 1px solid var(--rq-line);
+    box-shadow: 0 1px 2px rgba(16, 40, 80, .06); transition: box-shadow .15s, border-color .15s, transform .15s, background-color .4s; outline: none; }
+  .card:hover { border-color: #B9C8DA; box-shadow: 0 8px 24px rgba(16, 40, 80, .14); transform: translateY(-1px); }
+  .card:focus-visible, .card.cur:focus-within { border-color: var(--rq-accent); box-shadow: 0 0 0 2px var(--rq-accent), 0 8px 24px rgba(16, 40, 80, .10); transform: none; }
+  .card.flash { background: #EEF5FE; border-color: #8EC5FF; box-shadow: 0 0 0 3px rgba(142, 197, 255, .35); }
+  .card[data-off] { background: #F6F8FB; border: 1px dashed #C5D0DE; box-shadow: none; }
+  .card[data-off] .thumb img { filter: grayscale(1); opacity: .45; }
+  .card[data-off] .dw, .card[data-nomap] .dw { opacity: .55; }
+  .card[data-nomap] .dw { opacity: .45; }
+  .card[data-off] .cname, .card[data-nomap] .cname { color: var(--rq-text-2); }
+  .ctop { display: flex; gap: 12px; min-width: 0; }
+  .thumb { width: 96px; height: 96px; flex-shrink: 0; border-radius: 8px; overflow: hidden; background: #EEF2E2; box-shadow: inset 0 0 0 1px rgba(20, 36, 58, .1); padding: 0; border: 0; display: block; }
+  .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .nomap { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 11px; font-weight: 700; color: var(--rq-text-2);
+    background: repeating-linear-gradient(45deg, #F3F7FC 0 5px, #E1E8F1 5px 8px); }
+  .nomap svg { color: var(--rq-text-3); }
+  .cinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .cname { margin: 0; font-family: var(--font-d); font-weight: 700; font-size: 20px; line-height: 1.05; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .cid { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--rq-ink); }
+  .copy { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--rq-text-3); display: grid; place-items: center; }
+  .copy:hover { background: var(--rq-track); color: var(--rq-text); }
+  .copy.done { color: var(--rq-success); }
+  .cmeta { font-size: 12px; color: var(--rq-text-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badges { display: flex; flex-wrap: wrap; gap: 4px; }
+  .cfoot { display: flex; align-items: center; gap: 8px; margin-top: auto; }
+  .exb[aria-pressed=true] { border-color: var(--rq-text); background: var(--rq-text); color: #fff; }
+  .exb[aria-pressed=true]:hover:not(:disabled) { background: var(--rq-ink); color: #fff; }
+  .savedmark { display: none; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: var(--rq-success); }
+  .card.flash .savedmark { display: flex; }
+  .bindb { color: var(--rq-accent); padding: 0 8px 0 10px; gap: 4px; }
+  .bindb:hover:not(:disabled) { background: var(--rq-accent-soft); color: var(--rq-accent-ink); }
+
+  /* виджет сложности: две оси по три уровня; уровень различим и без цвета — столбики и подпись */
+  .dw { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .dwax { display: flex; flex-direction: column; gap: 4px; }
+  .dwh { display: flex; align-items: center; justify-content: space-between; }
+  .dwh > span:first-child { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--rq-text-2); }
+  .dwh .mono { font-size: 11px; color: var(--rq-text-3); }
+  .dwseg { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--rq-surface-2); box-shadow: inset 0 0 0 1px var(--rq-line); }
+  .dwseg button { flex: 1; min-width: 0; height: 28px; padding: 0 6px; border-radius: 4px; border: 1px solid transparent; background: transparent; color: var(--rq-text-3);
+    display: flex; align-items: center; justify-content: center; gap: 6px; font: 700 12px/1 var(--font); white-space: nowrap; }
+  .dwseg button:hover:not(:disabled) { color: var(--rq-text); background: rgba(255, 255, 255, .6); }
+  .dwseg button[aria-checked=true][data-v="1"] { background: var(--rq-level-1-bg); border-color: var(--rq-level-1-bd); color: var(--rq-level-1-fg); }
+  .dwseg button[aria-checked=true][data-v="2"] { background: var(--rq-level-2-bg); border-color: var(--rq-level-2-bd); color: var(--rq-level-2-fg); }
+  .dwseg button[aria-checked=true][data-v="3"] { background: var(--rq-level-3-bg); border-color: var(--rq-level-3-bd); color: var(--rq-level-3-fg); }
+  .dwex { display: flex; align-items: center; gap: 12px; padding-top: 4px; }
+  .dwex label { flex: 1; font-size: 13px; font-weight: 600; cursor: pointer; }
+
+  /* поповеры: подсказка клавиш, массовые действия на узком экране */
+  .pop { position: absolute; z-index: 5; padding: 12px 16px 16px; border-radius: 12px; background: #fff; box-shadow: var(--sh-lg); display: flex; flex-direction: column; gap: 8px; }
+  #keys { right: var(--pad); top: 100%; margin-top: 8px; width: 300px; }
+  .poph { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 700; }
+  .poph button { width: 28px; height: 28px; border: 0; border-radius: 4px; background: transparent; color: var(--rq-text-2); display: grid; place-items: center; }
+  .poph button:hover { background: var(--rq-track); }
+  .krow { display: flex; align-items: center; gap: 12px; min-height: 28px; font-size: 13px; color: var(--rq-ink); }
+  .krow > span:first-child { width: 112px; display: flex; gap: 4px; flex-shrink: 0; }
+  .krow kbd { min-width: 14px; text-align: center; font-size: 12px; padding: 4px 5px; color: var(--rq-text); }
+
+  /* диалог подтверждения */
+  dialog.dlg { border: 0; border-radius: 16px; padding: 24px; width: 480px; max-width: calc(100% - 32px); box-shadow: var(--sh-xl); color: var(--rq-text); }
+  dialog.dlg::backdrop { background: var(--rq-scrim); }
+  dialog.dlg form { display: flex; flex-direction: column; gap: 16px; }
+  dialog.dlg h2 { margin: 0; font-size: 18px; font-weight: 800; line-height: 1.3; }
+  dialog.dlg p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--rq-ink); }
+  .drows { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 8px; background: var(--rq-surface-2); font-size: 13px; }
+  .drows > div { display: grid; grid-template-columns: 112px 1fr; align-items: center; }
+  .drows > div > span:first-child { color: var(--rq-text-2); }
+  .drows .hi > span { color: var(--rq-danger-ink) !important; font-weight: 700; }
+  .dbtns { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+  .dbtns .pri { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--rq-accent); }
+
+  /* ---------- привязка ---------- */
+  #cal { flex: 1; min-height: 0; display: grid; grid-template-columns: 280px minmax(0, 1fr) 360px; }
+  #calList { min-height: 0; display: flex; flex-direction: column; background: #fff; border-right: 1px solid var(--rq-line); }
+  .lhead { padding: 12px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--rq-line); }
+  .lhead .tr > button { flex: 1; font-size: 12px; padding: 0 4px; }
+  .lhead .tr .n { font-family: var(--font-m); font-weight: 500; }
+  #calItems { flex: 1; min-height: 0; overflow: auto; padding: 4px; display: flex; flex-direction: column; }
+  .lrow { height: 36px; flex-shrink: 0; width: 100%; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; display: flex; align-items: center; gap: 8px; text-align: left; color: var(--rq-text); }
+  .lrow:hover { background: var(--rq-surface-2); }
+  .lrow[aria-selected=true] { background: var(--rq-accent-soft); color: var(--rq-accent-ink); }
+  .lrow:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--rq-accent); }
+  .lrow .ud { width: 6px; height: 6px; border-radius: 999px; flex-shrink: 0; }
+  .lrow.dirty .ud { background: var(--rq-warning); }
+  .lrow .nm { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; overflow: hidden; }
+  .lrow .nm > span:first-child { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lrow[aria-selected=true] .nm > span:first-child { font-weight: 700; }
+  .lrow .mono { font-size: 11px; color: var(--rq-text-3); flex-shrink: 0; }
+  .lrow .badge { height: 18px; }
+  .lempty { padding: 24px 12px; text-align: center; font-size: 13px; color: var(--rq-text-2); }
+
+  #work { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .wtools { height: 48px; flex-shrink: 0; padding: 0 16px; display: flex; align-items: center; gap: 8px; background: #fff; border-bottom: 1px solid var(--rq-line); overflow: hidden; }
+  .wtools.off { opacity: .5; pointer-events: none; }
+  .cap { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--rq-text-3); margin-right: 4px; }
+  .lay { height: 28px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--rq-border); background: #fff; display: flex; align-items: center; gap: 6px; font: 600 12px/1 var(--font); color: var(--rq-text); white-space: nowrap; flex-shrink: 0; }
+  .lay .box { width: 14px; height: 14px; border-radius: 4px; display: grid; place-items: center; border: 1.5px solid #9AA9BC; background: #fff; color: #fff; }
+  .lay[aria-checked=true] .box { background: var(--rq-accent); border-color: var(--rq-accent); }
+  .lay[aria-checked=false] .box svg { opacity: 0; }
+  .alpha { display: flex; align-items: center; gap: 8px; margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--rq-text-2); white-space: nowrap; }
+  .alpha input { width: 120px; accent-color: var(--rq-accent); }
+  .alpha .mono { color: var(--rq-text); min-width: 36px; }
+  .zoomg { display: flex; align-items: center; border: 1px solid var(--rq-border); border-radius: 8px; overflow: hidden; flex-shrink: 0; }
+  .zoomg button { width: 32px; height: 30px; border: 0; background: #fff; display: grid; place-items: center; color: var(--rq-text); }
+  .zoomg button:hover { background: var(--rq-surface-2); }
+  .zoomg .mono { width: 56px; text-align: center; font-size: 12px; line-height: 30px; border-left: 1px solid var(--rq-line); border-right: 1px solid var(--rq-line); }
+  .wbody { flex: 1; min-height: 0; display: flex; position: relative; }
+  #stage { flex: 1; min-width: 0; position: relative; overflow: hidden; background-color: var(--rq-workspace); background-image: radial-gradient(#C9D5E3 1px, transparent 1px); background-size: 16px 16px; }
+  #cv { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none;
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 40 40'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cg stroke='%23fff' stroke-width='5'%3E%3Ccircle cx='20' cy='20' r='9'/%3E%3Cpath d='M20 3v8M20 29v8M3 20h8M29 20h8'/%3E%3C/g%3E%3Cg stroke='%2314243A' stroke-width='2'%3E%3Ccircle cx='20' cy='20' r='9'/%3E%3Cpath d='M20 3v8M20 29v8M3 20h8M29 20h8'/%3E%3C/g%3E%3C/g%3E%3Ccircle cx='20' cy='20' r='2' fill='%2314243A'/%3E%3C/svg%3E") 16 16, crosshair; }
+  #cv.drag { cursor: grabbing; }
+  .center { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; }
+  .center > div { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+  .center h2 { margin: 0; font-family: var(--font-d); font-weight: 600; font-size: 32px; line-height: 1.1; }
+  .center p { margin: 0; font-size: 14px; color: var(--rq-text-2); }
+  .errcard { width: 440px; max-width: 100%; padding: 24px; border-radius: 16px; background: #fff; box-shadow: 0 8px 24px rgba(16, 40, 80, .14); display: flex; flex-direction: column; gap: 12px; }
+  .errcard .h { display: flex; align-items: center; gap: 12px; }
+  .errcard .h span { width: 40px; height: 40px; border-radius: 12px; background: var(--rq-danger-soft); color: var(--rq-danger); display: grid; place-items: center; flex-shrink: 0; }
+  .errcard h2 { margin: 0; font-size: 18px; font-weight: 800; }
+  .errcard .mono { font-size: 12px; padding: 8px 12px; border-radius: 8px; background: var(--rq-surface-2); color: var(--rq-ink); word-break: break-word; }
+  .errcard p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--rq-text-2); }
+  #pane3d { width: 50%; flex-shrink: 0; position: relative; overflow: hidden; border-left: 2px solid #fff; background: #2B2A33; }
+  #pane3d iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+  .p3top, .p3bot { position: absolute; left: 12px; right: 12px; display: flex; align-items: center; gap: 8px; pointer-events: none; }
+  .p3top { top: 12px; } .p3bot { bottom: 12px; }
+  .p3top > *, .p3bot > * { pointer-events: auto; }
+  .chip { height: 28px; padding: 0 10px; border-radius: 8px; background: rgba(255, 255, 255, .92); display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .chip span { font-weight: 500; color: var(--rq-text-2); }
+  .p3bot .chip { height: 32px; font: 500 12px var(--font-m); }
+  .p3top .ib { width: 28px; height: 28px; border: 0; background: rgba(255, 255, 255, .92); }
+  .p3bot .b { border: 0; }
+  .whint { height: 40px; flex-shrink: 0; padding: 0 16px; display: flex; align-items: center; gap: 16px; background: #fff; border-top: 1px solid var(--rq-line); font-size: 12px; color: var(--rq-ink); white-space: nowrap; overflow: hidden; }
+  .whint span { display: flex; align-items: center; gap: 6px; }
+  .whint kbd { color: var(--rq-text); }
+
+  #side { min-height: 0; display: flex; flex-direction: column; background: #fff; border-left: 1px solid var(--rq-line); }
+  .sempty { flex: 1; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 14px; color: var(--rq-text-2); }
+  .sbody { flex: 1; min-height: 0; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  .shead { display: flex; flex-direction: column; gap: 6px; }
+  .shead > div { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .shead h1 { margin: 0; font-family: var(--font-d); font-weight: 700; font-size: 26px; line-height: 1.05; }
+  .shead .mono { font-size: 12px; line-height: 1.5; color: var(--rq-text-2); }
+  .qbox { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 8px; background: var(--rq-surface-2); }
+  .qbox > div:first-child { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 700; color: var(--rq-text-2); }
+  .qbox .mono { font-size: 12px; color: var(--rq-text); }
+  .meter { display: grid; grid-template-columns: 84px 1fr 40px; align-items: center; gap: 8px; font-size: 12px; color: var(--rq-text-2); }
+  .meter .tk { position: relative; height: 6px; border-radius: 999px; background: var(--rq-line); }
+  .meter .tk i { position: absolute; left: 0; top: 0; height: 6px; border-radius: 999px; }
+  .meter .tk b { position: absolute; top: -3px; width: 2px; height: 12px; background: var(--rq-text); }
+  .meter .mono { text-align: right; }
+  .hr { height: 1px; background: var(--rq-line); flex-shrink: 0; }
+  .srow { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 600; }
+  .srow .tr > button { font-size: 12px; }
+  .pts { display: flex; flex-direction: column; gap: 8px; }
+  .pts h2 { margin: 0; font-size: 14px; font-weight: 800; }
+  .pts > p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--rq-text-2); }
+  .pts .acts { display: flex; gap: 8px; }
+  .pts .b { font-size: 12px; }
+  .pend { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; background: var(--rq-accent-soft); color: var(--rq-accent-ink); font-size: 12px; font-weight: 600; line-height: 1.4; }
+  .pend::before { content: ''; width: 8px; height: 8px; border-radius: 999px; background: var(--rq-accent); box-shadow: 0 0 0 3px #B9D2F5; flex-shrink: 0; }
+  .pend span { flex: 1; }
+  .pend kbd { background: #fff; border-color: #B9D2F5; color: var(--rq-accent-ink); }
+  #pairs { width: 100%; border-collapse: collapse; font-size: 12px; }
+  #pairs th { text-align: left; color: var(--rq-text-3); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 0 0 6px; }
+  #pairs td { height: 32px; border-top: 1px solid var(--rq-row-line); }
+  #pairs tr.bad td { background: var(--rq-danger-soft); }
+  #pairs td:first-child { padding-left: 4px; width: 32px; }
+  #pairs .num { width: 20px; height: 20px; border-radius: 999px; display: inline-grid; place-items: center; font-size: 11px; font-weight: 800; color: #fff; background: var(--rq-accent); }
+  #pairs tr.bad .num { background: var(--rq-danger); }
+  #pairs .err { text-align: right; }
+  #pairs tr.bad .err { color: var(--rq-danger); font-weight: 800; }
+  #pairs td:last-child { width: 32px; text-align: right; }
+  #pairs .del { width: 28px; height: 28px; border: 0; border-radius: 4px; background: transparent; color: var(--rq-text-3); display: inline-grid; place-items: center; }
+  #pairs .del:hover { color: var(--rq-danger); background: #fff; }
+  .nopairs { padding: 10px 12px; border-radius: 8px; border: 1px dashed var(--rq-border); font-size: 12px; line-height: 1.45; color: var(--rq-text-2); }
+  .pfoot { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--rq-text-2); }
+  .pfoot .b { height: 28px; font-size: 12px; }
+  .pfoot .b:not(:disabled) { color: var(--rq-danger); }
+  .nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .nums label { display: flex; flex-direction: column; gap: 4px; font: 500 12px var(--font-m); color: var(--rq-text-2); }
+  .nums input { width: 100%; height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--rq-border); background: #fff; font: 500 13px var(--font-m); color: var(--rq-text); text-align: right; }
+  .nums input:focus { outline: none; border-color: var(--rq-accent); box-shadow: 0 0 0 1px var(--rq-accent); }
+  .fit.na { opacity: .45; pointer-events: none; }
+  .sfoot { flex-shrink: 0; padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--rq-line); }
+  #cSave { height: 40px; font-size: 14px; gap: 10px; }
+  #cSave:disabled { background: var(--rq-success-soft); color: var(--rq-success); }
+  #cSave:disabled kbd { background: transparent; border-color: #B7DCC6; }
+  .sfoot .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .sfoot .two .b { font-size: 12px; }
+  .sfoot .nav { display: flex; justify-content: space-between; }
+  .sfoot .nav .b { font-size: 12px; }
+  .sfoot .nav kbd { padding: 2px 4px; }
+
+  /* 1366×768: поля 16, 4 колонки, массовые действия — в меню */
+  @media (max-width: 1599px) {
+    :root { --pad: 16px; }
+    header { gap: 24px; }
+    #grid { gap: 12px; }
+    #q { width: 200px; }
+    #bulkMenuBtn { display: inline-flex; }
+    .bulk { display: none; position: absolute; z-index: 5; top: 52px; left: var(--pad); padding: 12px; border-radius: 12px; background: #fff; box-shadow: var(--sh-lg); flex-wrap: wrap; max-width: 560px; }
+    .bulk.open { display: flex; }
+    .bulk > .vsep { display: none; }
+    #cal { grid-template-columns: 240px minmax(0, 1fr) 320px; }
+    .alpha input { width: 80px; }
+    .lay .lt { display: none; }
+  }
+</style>
+<script src="locations.js"></script>
+<script src="worldmap.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><b>RQ GeoGuesser</b><span>· Админка</span></div>
+  <nav role="tablist" aria-label="Разделы">
+    <button class="tab" role="tab" data-tab="types" aria-controls="types">Сложность локаций <span class="cnt" id="tabTypesN"></span></button>
+    <button class="tab" role="tab" data-tab="cal" aria-controls="cal">Привязка карт <span class="cnt" id="tabCalN"></span></button>
+  </nav>
+  <div class="grow"></div>
+  <a class="golink" href="review.html">Обзор 3D</a>
+  <a class="golink" href="geo.html">Открыть геогессер <i data-i="ext" data-s="14"></i></a>
+  <div id="save" role="status" aria-live="polite"></div>
+</header>
+<div id="fileBanner" role="alert" hidden><i data-i="warn" data-s="18"></i><span class="grow">Открыто как файл — сохранение не работает. Закрой вкладку и запусти «Админка.bat»: админка откроется через локальный сервер.</span><span class="mono" id="fileUrl"></span></div>
+
+<main>
+  <!-- ======== сложность локаций ======== -->
+  <section id="types" role="tabpanel">
+    <div class="tools">
+      <div class="trow">
+        <label class="field" id="q"><span class="vh">Поиск по названию или ID</span><i data-i="search"></i>
+          <input type="search" class="inp" id="qi" placeholder="Название или ID" autocomplete="off"><kbd>/</kbd></label>
+        <div class="tr" id="kinds" role="radiogroup" aria-label="Тип локаций"></div>
+        <span class="sel ic"><i data-i="filter" data-s="15"></i><select id="flt" aria-label="Фильтр"></select><i data-i="chevDown" data-s="14"></i></span>
+        <div class="vsep"></div>
+        <button type="button" class="b" id="bulkMenuBtn" aria-haspopup="true" aria-expanded="false">Действия с показанными <i data-i="chevDown" data-s="14"></i></button>
+        <div class="bulk" id="bulk">
+          <span class="lbl">Назначить показанным:</span>
+          <span class="sel"><select id="bulkAx" aria-label="Ось"></select><i data-i="chevDown" data-s="14"></i></span>
+          <span class="sel"><select id="bulkV" aria-label="Уровень"></select><i data-i="chevDown" data-s="14"></i></span>
+          <button type="button" class="b out" id="bulkGo">Применить…</button>
+          <div class="vsep"></div>
+          <button type="button" class="b" id="bulkOff">Исключить показанные…</button>
+          <button type="button" class="b" id="bulkOn">Вернуть в игру…</button>
+        </div>
+        <div class="grow"></div>
+        <button type="button" class="b" id="keysBtn" aria-expanded="false" aria-controls="keys" title="Горячие клавиши (?)"><i data-i="keyboard"></i>Клавиши</button>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div class="pop" id="keys" role="dialog" aria-label="Горячие клавиши" hidden>
+        <div class="poph">Быстрая разметка<button type="button" id="keysX" aria-label="Свернуть подсказку" title="Свернуть"><i data-i="x"></i></button></div>
+        <div id="keyRows"></div>
+      </div>
+    </div>
+    <div id="grid" role="grid" aria-label="Локации"></div>
+    <div class="blank" id="noLocs" hidden><div>
+      <div class="ico acc"><i data-i="folderDown" data-s="28"></i></div>
+      <h2>Нет выгруженных локаций</h2>
+      <p>Запусти «Экспорт локаций.bat» в папке игры. Когда выгрузка закончится, нажми «Проверить снова» — локации появятся здесь.</p>
+      <div class="acts"><button type="button" class="b pri" onclick="location.reload()">Проверить снова</button><span class="mono" style="font-size: 12px; color: var(--rq-text-2)">rq_render/Экспорт локаций.bat</span></div>
+    </div></div>
+    <div class="blank" id="nothing" hidden><div>
+      <div class="ico"><i data-i="searchX" data-s="28"></i></div>
+      <h2>Ничего не найдено</h2>
+      <p id="nothingTxt"></p>
+      <div class="acts"><button type="button" class="b pri" id="resetFlt">Сбросить фильтр</button><button type="button" class="b" id="clearQ">Очистить поиск</button></div>
+    </div></div>
+  </section>
+
+  <!-- ======== привязка карт ======== -->
+  <section id="cal" role="tabpanel" hidden>
+    <aside id="calList" aria-label="Локации">
+      <div class="lhead">
+        <label class="field"><span class="vh">Поиск локации</span><i data-i="search"></i><input type="search" class="inp" id="cq" placeholder="Название или ID" autocomplete="off"></label>
+        <div class="tr" id="lflt" role="radiogroup" aria-label="Фильтр привязки"></div>
+      </div>
+      <div id="calItems" role="listbox" aria-label="Список локаций"></div>
+    </aside>
+
+    <div id="work">
+      <div class="wtools" id="wtools">
+        <span class="cap">Слои</span>
+        <span id="layers" style="display: flex; gap: 8px"></span>
+        <label class="alpha">Прозрачность карты <input type="range" id="cAlpha" min="0" max="100" value="60"><span class="mono" id="cAlphaV"></span></label>
+        <div class="grow"></div>
+        <div class="zoomg"><button type="button" id="zOut" aria-label="Отдалить вид" title="Отдалить вид (колесо)"><i data-i="minus"></i></button><span class="mono" id="zVal">100%</span><button type="button" id="zIn" aria-label="Приблизить вид" title="Приблизить вид (колесо)"><i data-i="plus"></i></button></div>
+        <button type="button" class="b ib" id="zFit" aria-label="Вписать" title="Вписать карту в окно (0)"><i data-i="fit"></i></button>
+        <div class="vsep"></div>
+        <button type="button" class="b" id="t3d" aria-pressed="false" title="Показать 3D-вид рядом (V)"><i data-i="cube"></i>3D-вид</button>
+      </div>
+      <div class="wbody">
+        <div id="stage">
+          <canvas id="cv"></canvas>
+          <div class="center" id="cEmpty"><div><i data-i="map" data-s="40" style="color: var(--rq-text-3)"></i><h2>Выбери локацию слева</h2><p>↑ ↓ — по списку, Enter — открыть</p></div></div>
+          <div class="center" id="cLoading" hidden><div><p>Загрузка карты…</p></div></div>
+          <div class="center" id="cErr" hidden><div class="errcard" role="alert">
+            <div class="h"><span><i data-i="warn" data-s="20"></i></span><h2>Не удалось загрузить карту</h2></div>
+            <div class="mono" id="cErrMsg"></div>
+            <p>Привязку подогнать нельзя, но сложность и «Исключить» справа работают. Проверь, что экспорт локации закончился.</p>
+            <div style="display: flex; gap: 8px"><button type="button" class="b pri" id="cRetry">Повторить</button></div>
+          </div></div>
+        </div>
+        <div id="pane3d" hidden>
+          <div class="p3top"><span class="chip" title="ПКМ/Shift+ЛКМ — сдвиг, WASD/стрелки — перемещение (Shift — быстрее), двойной клик — перелёт к точке">3D-вид <span>· клик — точка мира · тянуть — вращать</span></span><div class="grow"></div>
+            <button type="button" class="b ib" id="x3d" aria-label="Закрыть 3D-вид" title="Закрыть 3D-вид (V)"><i data-i="x" data-s="14"></i></button></div>
+          <div class="p3bot"><span class="chip" id="p3xyz">Кликни в 3D — точка мира</span><div class="grow"></div>
+            <button type="button" class="b" id="cCam2" disabled><i data-i="target" data-s="15"></i>Цель камеры → точка</button></div>
+        </div>
+      </div>
+      <div class="whint" id="whint"></div>
+    </div>
+
+    <aside id="side" aria-label="Свойства привязки">
+      <div class="sempty" id="sEmpty">Свойства появятся, когда выберешь локацию</div>
+      <div class="sbody" id="sBody" hidden>
+        <div class="shead">
+          <div><h1 id="cName"></h1><span class="badge l" id="cBadge"></span></div>
+          <div class="mono" id="cMeta"></div>
+        </div>
+        <div class="qbox fit" id="qbox">
+          <div><span>Без ручной</span><span class="badge" id="qBadge"></span></div>
+          <div class="mono" id="qLine"></div>
+          <div id="meters"></div>
+        </div>
+        <div class="dw" id="sDw"></div>
+        <div class="dwex"><button type="button" class="switch" role="switch" id="sEx" aria-labelledby="sExL"></button><label id="sExL" for="sEx">Исключить из игры</label><kbd>X</kbd></div>
+        <div class="srow fit" id="tgRow"><span>Подгоняем</span>
+          <div class="tr" id="cTarget" role="radiogroup" aria-label="Что подгоняем"><button type="button" role="radio" data-tg="map">Большая карта</button><button type="button" role="radio" data-tg="mini">Миникарта</button></div></div>
+        <div class="hr"></div>
+        <section class="pts fit" aria-labelledby="ptsT">
+          <h2 id="ptsT">Разметка по точкам</h2>
+          <p>Отметь место в 3D-виде, потом то же место на карте (порядок любой). Хватит 2 пар, надёжнее 3–4 по краям локации.</p>
+          <div class="acts"><button type="button" class="b" id="c3d"><i data-i="cube" data-s="14"></i>3D-вид</button><button type="button" class="b" id="cCam" disabled><i data-i="target" data-s="14"></i>Цель камеры → точка</button></div>
+          <div class="pend" id="cPend" role="status" hidden><span></span><kbd>Esc</kbd></div>
+          <table id="pairs"><thead><tr><th scope="col">№</th><th scope="col">Мир X, Y</th><th scope="col" style="text-align: right">Ошибка</th><th scope="col"><span class="vh">Удалить</span></th></tr></thead><tbody></tbody></table>
+          <div class="nopairs" id="noPairs"></div>
+          <div class="pfoot"><span id="cAvg"></span><button type="button" class="b ghost" id="cClear">Очистить точки…</button></div>
+        </section>
+        <div class="hr"></div>
+        <div class="nums fit" id="nums">
+          <label title="Сторона картинки = k · размер локации">k<input type="number" id="cK" step="0.001" inputmode="decimal"></label>
+          <label title="Сдвиг по горизонтали, px картинки">a<input type="number" id="cA" step="0.5" inputmode="decimal"></label>
+          <label title="Сдвиг по вертикали, px картинки">b<input type="number" id="cB" step="0.5" inputmode="decimal"></label>
+        </div>
+      </div>
+      <div class="sfoot" id="sFoot" hidden>
+        <button type="button" class="b pri" id="cSave"><span></span><kbd>Ctrl S</kbd></button>
+        <div class="two fit" id="twoBtns"><button type="button" class="b" id="cAuto">По правилу</button><button type="button" class="b danger" id="cDel">Убрать ручную…</button></div>
+        <div class="nav"><button type="button" class="b ghost" id="cPrev">← Предыдущая <kbd>[</kbd></button><button type="button" class="b ghost" id="cNext"><kbd>]</kbd> Следующая →</button></div>
+      </div>
+    </aside>
+  </section>
+</main>
+
+<dialog class="dlg" id="dlg"><form method="dialog"><h2 id="dlgT"></h2><p id="dlgP"></p><div class="drows" id="dlgRows"></div><div class="dbtns" id="dlgB"></div></form></dialog>
+
+<script type="module">
+import { locGeo, loadAdmin, rateOf, AXES, FRAME } from './calib.js';
+
+const $ = id => document.getElementById(id);
+const ICONS = {
+  ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  warn: '<path d="M12 4l9 16H3L12 4z"/><path d="M12 10v4M12 17h.01"/>',
+  xCircle: '<circle cx="12" cy="12" r="9"/><path d="M8 8l8 8M16 8l-8 8"/>',
+  search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+  searchX: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5M8.5 8.5l5 5M13.5 8.5l-5 5"/>',
+  filter: '<path d="M4 5h16l-6 7v6l-4 2v-8z"/>',
+  chevDown: '<path d="M6 9l6 6 6-6"/>',
+  keyboard: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  folderDown: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13l3 3 3-3"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+  check: '<path d="M5 12l5 5 9-10"/>',
+  eyeOff: '<path d="M3 12s3.5-7 9-7 9 7 9 7-3.5 7-9 7-9-7-9-7z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/>',
+  arrowR: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  noImg: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6M3 3l18 18"/>',
+  minus: '<path d="M5 12h14"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+  fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
+  target: '<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',
+  map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+};
+const icon = (n, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
+for (const el of document.querySelectorAll('i[data-i]')) { const s = el.getAttribute('style'); el.outerHTML = icon(el.dataset.i, +el.dataset.s || 16).replace('<svg ', s ? `<svg style="${s}" ` : '<svg '); }
+// столбики уровня: 1, 2 или 3 закрашенных — уровень читается и без цвета
+const BARS = v => `<svg width="12" height="10" viewBox="0 0 12 10" fill="currentColor" aria-hidden="true"><rect x="0" y="6" width="3" height="4" rx=".5"/><rect x="4.5" y="3" width="3" height="7" rx=".5" opacity="${v >= 2 ? 1 : .3}"/><rect x="9" y="0" width="3" height="10" rx=".5" opacity="${v >= 3 ? 1 : .3}"/></svg>`;
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const plural = (n, f) => { const a = n % 10, b = n % 100; return f[a === 1 && b !== 11 ? 0 : a >= 2 && a <= 4 && (b < 12 || b > 14) ? 1 : 2]; };
+const LOCW = ['локация', 'локации', 'локаций'], LOCW2 = ['локации', 'локациям', 'локациям'];
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const lvTxt = l => !l?.lv ? '' : +l.lv[1] ? `ур. ${l.lv[0]}–${l.lv[1]}` : +l.lv[0] ? `ур. ${l.lv[0]}+` : '';
+const sizeTxt = l => { if (!l.bound) return ''; const w = l.bound[2] - l.bound[0], h = l.bound[3] - l.bound[1]; return `${w}×${h} ${plural(h, ['тайл', 'тайла', 'тайлов'])}`; };
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { } };
+const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox';
+const modal = () => $('dlg').open;
+
+const LOCS = (window.RQ_LOCS || []).slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ru') || a.id - b.id);
+const byId = new Map(LOCS.map(l => [String(l.id), l]));
+const WORLD = new Set((window.RQ_WORLD?.regions || []).map(r => String(r.id)));
+const isRegion = l => WORLD.has(String(l.id));
+const hasMaps = l => !!(l.map && l.minimap && l.bound);
+// в игру попадают те же, что берёт geo.html: есть обе карты, не меньше 8 тайлов по большей стороне, не исключена
+const bigEnough = l => Math.max(l.bound[2] - l.bound[0], l.bound[3] - l.bound[1]) >= 8;
+let ADMIN = await loadAdmin();
+const rate = l => rateOf(ADMIN, l.id);
+const inGame = l => hasMaps(l) && bigEnough(l) && !rate(l).off;
+
+// ---------- сохранение: автоматически, через 350 мс после последней правки ----------
+let saveTimer = null, pending = 0, lastErr = '';
+const FILE = location.protocol === 'file:';
+function status(st) {
+  const s = $('save'); s.dataset.st = st;
+  const t = new Date().toLocaleTimeString('ru-RU');
+  s.innerHTML = st === 'saving' ? `<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#D6E6FC" stroke-width="3"/><path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="#1A66D6" stroke-width="3" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.9s" repeatCount="indefinite"/></path></svg>Сохраняю…`
+    : st === 'error' ? `${icon('warn')}<span>Не сохранено — <span class="mono">${esc(lastErr)}</span></span><button type="button" id="retry">Повторить</button>`
+    : st === 'file' ? `${icon('xCircle')}Сохранение не работает`
+    : st === 'saved' ? `<span class="dotok"></span>Сохранено в admin.json<span class="t">${t}</span>`
+    : `<span class="dotok"></span>Сохранено в admin.json`;
+  if (st === 'error') $('retry').onclick = () => { pending++; save(); };
+}
+function queueSave() { if (FILE) return; status('saving'); pending++; clearTimeout(saveTimer); saveTimer = setTimeout(save, 350); }
+async function save() {
+  const n = pending; status('saving');
+  try {
+    const r = await fetch('/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ADMIN) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (pending === n) { pending = 0; status('saved'); }
+  } catch (e) { lastErr = /^HTTP/.test(e.message) ? e.message : 'нет связи с server.py'; status('error'); }
+}
+addEventListener('beforeunload', e => { if (pending || dirty) e.preventDefault(); });
+if (FILE) { status('file'); $('fileBanner').hidden = false; $('fileUrl').textContent = decodeURI(location.pathname).replace(/^.*\/(viewer\/)/, 'file:///…/$1'); } else status('idle');
+
+// ---------- диалог подтверждения: ask({ title, body, rows: [[подпись, значение, выделить]], buttons: [{ t, v, cls, kbd }] }) → v | null ----------
+function ask({ title, body = '', rows = [], buttons }) {
+  const d = $('dlg');
+  $('dlgT').textContent = title; $('dlgP').textContent = body; $('dlgP').hidden = !body;
+  $('dlgRows').innerHTML = rows.map(([a, b, hi]) => `<div class="${hi ? 'hi' : ''}"><span>${esc(a)}</span><span class="mono">${esc(b)}</span></div>`).join(''); $('dlgRows').hidden = !rows.length;
+  $('dlgB').innerHTML = buttons.map((b, i) => `<button type="submit" class="b l ${b.cls || ''}" value="${i}">${esc(b.t)}${b.kbd ? ` <kbd>${b.kbd}</kbd>` : ''}</button>`).join('');
+  return new Promise(res => {
+    d.onclose = () => { const i = d.returnValue; res(i === '' || i === undefined ? null : buttons[+i]?.v ?? null); };
+    d.returnValue = ''; d.showModal();
+    d.querySelector('.pri')?.focus();
+  });
+}
+
+// ---------- вкладки ----------
+let TAB = 'types';
+function tab(name) {
+  TAB = name;
+  for (const b of document.querySelectorAll('.tab')) b.setAttribute('aria-selected', b.dataset.tab === name);
+  $('types').hidden = name !== 'types'; $('cal').hidden = name !== 'cal';
+  if (name === 'cal') { buildCalList(); resize(); } else history.replaceState(null, '', location.pathname);
+}
+for (const b of document.querySelectorAll('.tab')) b.onclick = () => tab(b.dataset.tab);
+const tabCounts = () => { $('tabTypesN').textContent = LOCS.length; $('tabCalN').textContent = `${Object.keys(ADMIN.calib).length} ручн.`; };
+
+// ---------- сложность ----------
+// у каждой локации две оценки 1..3 (AXES в calib.js): n - узнать локацию, p - найти место; плюс «исключить».
+// В admin.json: rate[id] = {n, p} (1 - по умолчанию, не хранится), types[id] = 'off'
+const AXS = { n: 'Узнать', p: 'Найти' }, KEYS = { n: '1 2 3', p: 'Q W E' };
+const SHORT = { n: ['Легко', 'Средне', 'Нереально'], p: ['Легко', 'Средне', 'Сложно'] };
+function setRate(l, ax, v) {
+  if (ax === 'off') { if (v) ADMIN.types[l.id] = 'off'; else delete ADMIN.types[l.id]; }
+  else { const r = { ...(ADMIN.rate[l.id] || {}), [ax]: v }; for (const k of ['n', 'p']) if ((r[k] || 1) === 1) delete r[k];
+    if (Object.keys(r).length) ADMIN.rate[l.id] = r; else delete ADMIN.rate[l.id]; }
+  queueSave();
+}
+// виджет сложности: в карточке (кнопки вне Tab-обхода, управление — клавишами карточки) и в панели привязки
+let uid = 0;
+const dwHtml = (tabbable = true) => { const u = 'dw' + uid++; return Object.keys(AXES).map(ax => `<div class="dwax"><div class="dwh"><span id="${u}${ax}">${AXS[ax]}</span><span class="mono">${KEYS[ax]}</span></div>
+  <div class="dwseg" role="radiogroup" aria-labelledby="${u}${ax}" data-ax="${ax}">${[1, 2, 3].map(v => `<button type="button" role="radio" data-v="${v}"${tabbable ? '' : ' tabindex="-1"'} title="${AXES[ax].title}: ${AXES[ax].lv[v - 1]}">${BARS(v)}${SHORT[ax][v - 1]}</button>`).join('')}</div></div>`).join(''); };
+function paintDw(box, l) {
+  const r = rate(l), dis = !hasMaps(l);
+  for (const b of box.querySelectorAll('.dwseg button')) { b.setAttribute('aria-checked', +b.dataset.v === r[b.parentNode.dataset.ax]); b.disabled = dis; }
+}
+const dwClick = (e, l) => { const b = e.target.closest('.dwseg button'); if (!b || b.disabled) return false; setRate(l, b.parentNode.dataset.ax, +b.dataset.v); return true; };
+
+const grid = $('grid');
+grid.innerHTML = LOCS.map(l => {
+  const ok = hasMaps(l), meta = [lvTxt(l), sizeTxt(l)].filter(Boolean).join(' · ');
+  return `<article class="card" data-id="${l.id}" tabindex="-1" aria-label="${esc(l.name || l.id)}"${ok ? '' : ' data-nomap'}>
+    <div class="ctop"><button type="button" class="thumb" tabindex="-1" ${ok ? `title="Открыть привязку"><img src="${l.id}/map.png" alt="" loading="lazy" decoding="async">` : `disabled><span class="nomap">${icon('noImg', 24)}нет карты</span>`}</button>
+      <div class="cinfo"><h3 class="cname">${esc(l.name || l.id)}</h3>
+        <div class="cid mono"><span>${l.id}</span><button type="button" class="copy" tabindex="-1" aria-label="Скопировать ID" title="Скопировать ID">${icon('copy', 13)}</button></div>
+        <div class="cmeta">${meta || '&nbsp;'}</div><div class="badges"></div></div></div>
+    <div class="dw">${dwHtml(false)}</div>
+    <div class="cfoot"><button type="button" class="b exb" tabindex="-1" title="Исключить из игры (X)"${ok ? '' : ' disabled'}>${icon('eyeOff', 15)}<span></span></button>
+      <span class="savedmark">${icon('check', 14)}сохранено</span><span class="grow"></span>
+      <button type="button" class="b ghost bindb" tabindex="-1" title="Открыть привязку (Enter)"${ok ? '' : ' disabled'}>Привязка ${icon('arrowR', 15)}</button></div></article>`;
+}).join('');
+const cards = [...grid.children], cardOf = new Map(cards.map(c => [c.dataset.id, c]));
+function paintCard(c) {
+  const l = byId.get(c.dataset.id), r = rate(l), ok = hasMaps(l);
+  c.toggleAttribute('data-off', r.off); paintDw(c.querySelector('.dw'), l);
+  const ex = c.querySelector('.exb'); ex.setAttribute('aria-pressed', r.off); ex.querySelector('span').textContent = r.off ? 'Вернуть в игру' : 'Исключить';
+  c.querySelector('.badges').innerHTML = `<span class="badge kind">${isRegion(l) ? 'регион' : 'подземелье'}</span>`
+    + (!ok ? '<span class="badge warn">нет карт</span>' : ADMIN.calib[l.id] ? '<span class="badge ok">ручная привязка</span>' : '<span class="badge">авто</span>')
+    + (r.off ? '<span class="badge off">Исключена</span>' : '');
+}
+const flash = c => { c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); clearTimeout(c._ft); c._ft = setTimeout(() => c.classList.remove('flash'), 1600); };
+
+// фильтр: all, nomap, off или «ось:уровень» (n:3 - узнать почти нереально); тип: все / регионы карты мира / подземелья и прочее
+const F = { kind: 'all' };
+$('flt').innerHTML = '<option value="all">Все уровни</option>' + Object.entries(AXES).map(([ax, A]) =>
+  `<optgroup label="${A.title}">${A.lv.map((n, i) => `<option value="${ax}:${i + 1}">${AXS[ax]}: ${n}</option>`).join('')}</optgroup>`).join('')
+  + '<option value="off">Исключённые</option><option value="nomap">Без карт (в игру не попадут)</option>';
+const KINDS = [['all', 'Все', () => true], ['region', 'Регионы', isRegion], ['dungeon', 'Подземелья', l => !isRegion(l)]];
+$('kinds').innerHTML = KINDS.map(([k, t, f]) => `<button type="button" role="radio" data-k="${k}">${t}<span class="n">${LOCS.filter(f).length}</span></button>`).join('');
+$('kinds').onclick = e => { const b = e.target.closest('button'); if (!b) return; F.kind = b.dataset.k; refresh(); };
+$('bulkAx').innerHTML = Object.keys(AXES).map(ax => `<option value="${ax}">${AXS[ax]}</option>`).join('');
+const fillBulkV = () => { const ax = $('bulkAx').value, v = $('bulkV').value || '3'; $('bulkV').innerHTML = SHORT[ax].map((n, i) => `<option value="${i + 1}">${n}</option>`).join(''); $('bulkV').value = v; paintBulkV(); };
+const paintBulkV = () => $('bulkV').className = +$('bulkV').value > 1 ? 'lv' + $('bulkV').value : '';
+$('bulkAx').onchange = fillBulkV; $('bulkV').onchange = paintBulkV; fillBulkV();
+$('bulkMenuBtn').onclick = () => { const o = $('bulk').classList.toggle('open'); $('bulkMenuBtn').setAttribute('aria-expanded', o); $('bulk').style.left = $('bulkMenuBtn').offsetLeft + 'px'; };
+
+function matches(l) {
+  const f = $('flt').value, q = $('qi').value.trim().toLowerCase();
+  if (q && !(String(l.name).toLowerCase().includes(q) || String(l.id).includes(q))) return false;
+  if (!KINDS.find(k => k[0] === F.kind)[2](l)) return false;
+  if (f === 'all') return true; if (f === 'nomap') return !hasMaps(l); if (f === 'off') return rate(l).off;
+  const [ax, v] = f.split(':'); return rate(l)[ax] === +v;
+}
+const shown = () => cards.filter(c => !c.hidden).map(c => byId.get(c.dataset.id));
+function refresh() {
+  let vis = 0; const cnt = { n: [0, 0, 0], p: [0, 0, 0] };
+  for (const c of cards) { const l = byId.get(c.dataset.id), m = matches(l); c.hidden = !m; vis += m; }
+  const game = LOCS.filter(inGame);
+  for (const l of game) { const r = rate(l); cnt.n[r.n - 1]++; cnt.p[r.p - 1]++; }
+  const off = LOCS.filter(l => rate(l).off).length, nomap = LOCS.filter(l => !hasMaps(l)).length;
+  const dist = ax => { const c = cnt[ax], t = c[0] + c[1] + c[2] || 1;
+    return `<span class="dist"><span>${AXS[ax]}</span><span class="dbar" role="img" aria-label="${AXS[ax]}: ${SHORT[ax].map((s, i) => `${s.toLowerCase()} ${c[i]}`).join(', ')}">${c.map((k, i) => `<i style="width:${k / t * 100}%;background:var(--rq-dist-${i + 1})"></i>`).join('')}</span><span class="mono">${c.join(' · ')}</span></span>`; };
+  $('stats').innerHTML = `<span><b>Показано ${vis}</b> из ${LOCS.length} · В игре <b>${game.length}</b></span>${dist('n')}${dist('p')}<span style="color: var(--rq-text-2)">Исключено ${off} · Без карт ${nomap}</span>`;
+  for (const b of $('kinds').children) b.setAttribute('aria-checked', b.dataset.k === F.kind);
+  $('noLocs').hidden = LOCS.length > 0; $('nothing').hidden = !LOCS.length || vis > 0; grid.hidden = !LOCS.length || !vis;
+  if (LOCS.length && !vis) {
+    const q = $('qi').value.trim(), f = $('flt').value, where = f === 'all' ? (F.kind === 'all' ? 'Нет' : F.kind === 'region' ? 'Среди регионов нет' : 'Среди подземелий нет') : `Под фильтром «${$('flt').selectedOptions[0].textContent}» нет`;
+    $('nothingTxt').textContent = q ? `${where} локаций с «${q}» в названии или ID.` : `${where} ни одной локации.`;
+    $('clearQ').hidden = !q;
+  }
+  for (const k of ['bulkGo', 'bulkOff', 'bulkOn']) $(k).disabled = !vis;
+  tabCounts();
+}
+cards.forEach(paintCard); refresh();
+$('qi').oninput = $('flt').onchange = refresh;
+$('resetFlt').onclick = () => { $('flt').value = 'all'; F.kind = 'all'; $('qi').value = ''; refresh(); };
+$('clearQ').onclick = () => { $('qi').value = ''; refresh(); };
+
+function rateChanged(l, c = cardOf.get(String(l.id))) { if (c) { paintCard(c); flash(c); } refresh(); if (C && SEL?.id === l.id) fillSide(); else if (SEL?.id === l.id) fillSideBase(); }
+grid.onclick = e => {
+  const c = e.target.closest('.card'); if (!c) return;
+  const l = byId.get(c.dataset.id); focusCard(c, false);
+  if (dwClick(e, l)) rateChanged(l, c);
+  else if (e.target.closest('.exb')) { setRate(l, 'off', !rate(l).off); rateChanged(l, c); }
+  else if (e.target.closest('.copy')) { const b = e.target.closest('.copy'); navigator.clipboard?.writeText(String(l.id)); b.classList.add('done'); b.title = 'Скопировано'; setTimeout(() => { b.classList.remove('done'); b.title = 'Скопировать ID'; }, 1200); }
+  else if (e.target.closest('.thumb, .bindb') && hasMaps(l)) openCal(l.id);
+};
+const openCal = id => { tab('cal'); pickCal(id); };
+
+// массовые действия — только после подтверждения с числом и итогом «было → станет»
+async function bulk(kind) {
+  const ls = shown(), n = ls.length; if (!n) return;
+  if (kind === 'set') {
+    const ax = $('bulkAx').value, v = +$('bulkV').value, lvn = SHORT[ax][v - 1].toLowerCase(), was = [0, 0, 0];
+    for (const l of ls) was[rate(l)[ax] - 1]++;
+    const ch = n - was[v - 1];
+    const ok = await ask({ title: `Назначить «${AXS[ax]}: ${lvn}» ${n} показанным ${plural(n, LOCW2)}?`,
+      body: `Уровень изменится у ${ch} ${plural(ch, LOCW)}${was[v - 1] ? `, у ${was[v - 1]} он уже такой` : ''}. Изменения сразу запишутся в admin.json, отменить их можно только вручную.`,
+      rows: SHORT[ax].map((s, i) => [s, `${was[i]} → ${i === v - 1 ? n : 0}`, i === v - 1]),
+      buttons: [{ t: 'Отмена', v: null, kbd: 'Esc' }, { t: `Назначить ${n}`, v: 1, cls: 'pri', kbd: 'Enter' }] });
+    if (!ok) return;
+    for (const l of ls) if (rate(l)[ax] !== v) setRate(l, ax, v);
+  } else {
+    const off = kind === 'off', ch = ls.filter(l => rate(l).off !== off), g0 = LOCS.filter(inGame).length, o0 = LOCS.filter(l => rate(l).off).length;
+    const dg = ch.filter(l => hasMaps(l) && bigEnough(l)).length;
+    const ok = await ask({ title: off ? `Исключить ${n} показанных ${plural(n, ['локацию', 'локации', 'локаций'])} из игры?` : `Вернуть в игру ${n} показанных ${plural(n, ['локацию', 'локации', 'локаций'])}?`,
+      body: `Изменится ${ch.length} ${plural(ch.length, LOCW)}${n - ch.length ? `, у ${n - ch.length} уже так` : ''}. Изменения сразу запишутся в admin.json.`,
+      rows: [['В игре', `${g0} → ${off ? g0 - dg : g0 + dg}`, false], ['Исключено', `${o0} → ${off ? o0 + ch.length : o0 - ch.length}`, false]],
+      buttons: [{ t: 'Отмена', v: null, kbd: 'Esc' }, { t: off ? `Исключить ${n}` : `Вернуть ${n}`, v: 1, cls: 'pri', kbd: 'Enter' }] });
+    if (!ok) return;
+    for (const l of ch) setRate(l, 'off', off);
+  }
+  for (const l of ls) { const c = cardOf.get(String(l.id)); paintCard(c); flash(c); }
+  refresh(); if (SEL && ls.includes(SEL)) fillSideBase();
+  $('bulk').classList.remove('open'); $('bulkMenuBtn').setAttribute('aria-expanded', false);
+}
+$('bulkGo').onclick = () => bulk('set'); $('bulkOff').onclick = () => bulk('off'); $('bulkOn').onclick = () => bulk('on');
+
+// подсказка клавиш; свёрнута по умолчанию, состояние — rqadmin:keys
+const KEYROWS = [[['←', '↑', '→', '↓'], 'перейти по карточкам'], [['1', '2', '3'], 'Узнать: легко / средне / нереально'], [['Q', 'W', 'E'], 'Найти: легко / средне / сложно'],
+  [['X'], 'исключить или вернуть'], [['Enter'], 'открыть привязку'], [['/'], 'поиск'], [['?'], 'показать или скрыть подсказку']];
+$('keyRows').innerHTML = KEYROWS.map(([k, t]) => `<div class="krow"><span>${k.map(x => `<kbd>${x}</kbd>`).join('')}</span><span>${t}</span></div>`).join('');
+const showKeys = on => { $('keys').hidden = !on; $('keysBtn').setAttribute('aria-expanded', on); lsSet('rqadmin:keys', on ? '1' : '0'); };
+showKeys(lsGet('rqadmin:keys') === '1');
+$('keysBtn').onclick = () => showKeys($('keys').hidden); $('keysX').onclick = () => showKeys(false);
+
+// быстрая разметка с клавиатуры: фокус переходит по карточкам (roving tabindex), клавиши — по физическим кнопкам (e.code), раскладка не важна
+let curCard = null;
+function focusCard(c, scroll = true) {
+  if (curCard && curCard !== c) { curCard.tabIndex = -1; curCard.classList.remove('cur'); }
+  curCard = c; c.tabIndex = 0; c.classList.add('cur');
+  if (scroll) { c.focus({ preventScroll: true }); c.scrollIntoView({ block: 'nearest' }); }
+}
+const LVKEY = { Digit1: ['n', 1], Digit2: ['n', 2], Digit3: ['n', 3], Numpad1: ['n', 1], Numpad2: ['n', 2], Numpad3: ['n', 3], KeyQ: ['p', 1], KeyW: ['p', 2], KeyE: ['p', 3] };
+function typesKey(e) {
+  if (e.code === 'Slash' && !e.shiftKey || e.key === '/') { e.preventDefault(); $('qi').focus(); $('qi').select(); return; }
+  if (e.key === '?' || e.code === 'Slash' && e.shiftKey) { e.preventDefault(); showKeys($('keys').hidden); return; }
+  const vis = cards.filter(c => !c.hidden); if (!vis.length) return;
+  const arrows = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: 'u', ArrowDown: 'd' }[e.key];
+  if (arrows !== undefined) {
+    e.preventDefault();
+    const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').length, i = vis.indexOf(curCard);
+    if (i < 0) { focusCard(vis[0]); return; }
+    const j = arrows === 'u' ? i - cols : arrows === 'd' ? i + cols : i + arrows;
+    if (j >= 0 && j < vis.length) focusCard(vis[j]);
+    return;
+  }
+  if (!curCard || curCard.hidden || !curCard.contains(document.activeElement)) return;
+  const l = byId.get(curCard.dataset.id), lk = LVKEY[e.code];
+  if (lk && hasMaps(l) && !e.ctrlKey && !e.altKey) { e.preventDefault(); if (rate(l)[lk[0]] !== lk[1]) { setRate(l, lk[0], lk[1]); rateChanged(l, curCard); } }
+  else if (e.code === 'KeyX' && hasMaps(l)) { e.preventDefault(); setRate(l, 'off', !rate(l).off); rateChanged(l, curCard); }
+  else if (e.key === 'Enter' && hasMaps(l) && e.target === curCard) { e.preventDefault(); openCal(l.id); }
+}
+
+// ---------- привязка карт ----------
+// всё в мировых координатах; картинка привязана так: пиксель (u, v) = (a + s·x, b − s·y), строка 0 — север.
+// Подгоняем одну из двух картинок (target): большую карту (C.mt) или миникарту (C.mi). Пары точек
+// (x, y мира) ↔ (u, v пикселя) хранятся в пикселях картинки, поэтому от сдвигов вида и карты не зависят.
+const cv = $('cv'), ctx = cv.getContext('2d');
+let SEL = null;               // выбранная локация (есть и при ошибке загрузки — тогда C = null)
+let C = null;                 // { loc, map, mini, walk, auto, autoMini, mt, mi, pairs: {map, mini}, pending, mask, scene, manual, miSet }
+let dirty = false, target = 'map';
+const V = { z: 1, x: 0, y: 0, fit: 1 };   // вид: центр в мире и пикселей экрана на единицу
+const LAY = { map: true, walk: true, npc: true, mob: true, pairs: true };
+const ext = () => Math.max(C.loc.bound[2] - C.loc.bound[0], C.loc.bound[3] - C.loc.bound[1]) * 16;
+const T = () => target === 'mini' ? C.mi : C.mt;
+const P = () => C.pairs[target];
+// k: сторона картинки = k · (размер локации + FRAME тайлов); у правила k = 1 для обеих картинок
+const kOf = m => m.W / (m.s * (ext() + FRAME * 16));
+const px2w = (m, u, v) => [(u - m.a) / m.s, (m.b - v) / m.s];
+const BAD = 6;   // ошибка пары больше 6 единиц мира — красным
+
+// наименьшие квадраты для u = a + s·x, v = b − s·y: один общий масштаб s, сдвиг a, b
+function fitPairs(ps, cur) {
+  if (!ps.length) return null;
+  const n = ps.length, mx = ps.reduce((q, p) => q + p.x, 0) / n, my = ps.reduce((q, p) => q + p.y, 0) / n,
+    mu = ps.reduce((q, p) => q + p.u, 0) / n, mv = ps.reduce((q, p) => q + p.v, 0) / n;
+  let num = 0, den = 0;
+  for (const p of ps) { num += (p.x - mx) * (p.u - mu) - (p.y - my) * (p.v - mv); den += (p.x - mx) ** 2 + (p.y - my) ** 2; }
+  const s = den > 1 && num / den > 0 ? num / den : cur.s;   // на масштаб одной точки (или кучи в одном месте) мало — остаётся прежний
+  return { s, a: mu - s * mx, b: mv + s * my };
+}
+const pairErr = (m, p) => Math.hypot(p.u - (m.a + m.s * p.x), p.v - (m.b - m.s * p.y)) / m.s;   // в единицах мира
+
+// список слева: поиск, фильтр ручные/авто, точка — несохранённая правка
+const LF = { v: 'all' };
+function buildCalList() {
+  const q = $('cq').value.trim().toLowerCase(), all = LOCS.filter(hasMaps), man = all.filter(l => ADMIN.calib[l.id]);
+  $('lflt').innerHTML = [['all', 'Все', all.length], ['man', 'Ручные', man.length], ['auto', 'Авто', all.length - man.length]]
+    .map(([k, t, n]) => `<button type="button" role="radio" data-k="${k}" aria-checked="${LF.v === k}">${t} <span class="n">${n}</span></button>`).join('');
+  const ls = all.filter(l => (LF.v === 'all' || !!ADMIN.calib[l.id] === (LF.v === 'man')) && (!q || String(l.name).toLowerCase().includes(q) || String(l.id).includes(q)));
+  $('calItems').innerHTML = ls.map(l => { const sel = SEL?.id === l.id, m = !!ADMIN.calib[l.id];
+    return `<button type="button" class="lrow${sel && dirty ? ' dirty' : ''}" role="option" data-id="${l.id}" aria-selected="${sel}" tabindex="${sel || (!SEL && l === ls[0]) ? 0 : -1}">
+      <span class="ud"></span><span class="nm"><span>${esc(l.name || l.id)}</span><span class="mono">${l.id}</span></span><span class="badge ${m ? 'ok' : ''}">${m ? 'ручн.' : 'авто'}</span></button>`; }).join('')
+    || `<div class="lempty">${all.length ? 'Ничего не найдено' : 'Нет выгруженных локаций с картами'}</div>`;
+  if (!$('calItems').querySelector('[tabindex="0"]')) $('calItems').querySelector('.lrow')?.setAttribute('tabindex', 0);
+  tabCounts();
+}
+$('cq').oninput = buildCalList;
+$('lflt').onclick = e => { const b = e.target.closest('button'); if (b) { LF.v = b.dataset.k; buildCalList(); } };
+$('calItems').onclick = e => { const d = e.target.closest('.lrow'); if (d) pickCal(+d.dataset.id); };
+$('calItems').onkeydown = e => {
+  const rows = [...$('calItems').querySelectorAll('.lrow')], i = rows.indexOf(document.activeElement);
+  const d = { ArrowDown: 1, ArrowUp: -1, Home: -1e9, End: 1e9 }[e.key]; if (d === undefined || i < 0) return;
+  e.preventDefault(); e.stopPropagation();
+  const j = Math.max(0, Math.min(rows.length - 1, i + d)); rows[i].tabIndex = -1; rows[j].tabIndex = 0; rows[j].focus(); rows[j].scrollIntoView({ block: 'nearest' });
+};
+
+const pairsWord = n => `${n} ${plural(n, ['пара точек', 'пары точек', 'пар точек'])}`;
+let picking = 0;
+async function pickCal(id) {
+  const loc = LOCS.find(l => l.id === id);
+  if (!loc || !hasMaps(loc)) return;
+  if (dirty && C && C.loc.id !== id) {
+    const n = C.pairs.map.length + C.pairs.mini.length;
+    const v = await ask({ title: `Уйти из «${C.loc.name}» без сохранения?`,
+      body: `Не сохранено: ${n ? pairsWord(n) + ' и правка привязки' : 'правка привязки'}. Если перейти к «${loc.name}» без сохранения, они пропадут.`,
+      buttons: [{ t: 'Остаться', v: null }, { t: 'Не сохранять', v: 'drop', cls: 'danger' }, { t: 'Сохранить и перейти', v: 'save', cls: 'pri' }] });
+    if (!v) return;
+    if (v === 'save') saveCal();
+  }
+  dirty = false; SEL = loc; C = null; const my = ++picking;
+  $('cEmpty').hidden = true; $('cErr').hidden = true; $('cLoading').hidden = false; draw();
+  fillSideBase(); buildCalList(); history.replaceState(null, '', '#cal=' + id);
+  $('calItems').querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
+  let g, scene;
+  try { [g, scene] = await Promise.all([locGeo(loc, null), fetch(`${id}/scene.json`).then(r => r.json()).catch(() => null)]); }
+  catch (e) {
+    if (my !== picking) return;
+    $('cLoading').hidden = true; $('cErr').hidden = false; $('cErrMsg').textContent = `${id}/map.png или ${id}/minimap.png — ${e.message || 'не загрузилось'}`;
+    fillSideBase(); return;
+  }
+  if (my !== picking) return;
+  const h = ADMIN.calib[id], hm = h && h.s !== undefined && h.W === g.map.width ? h : null, hi = h?.mini && h.mini.W === g.mini.width ? h.mini : null;
+  // проходимая зона миникарты: заливка акцентом 14 %, контур — акцентом
+  const W = g.walk.W, mask = document.createElement('canvas'); mask.width = mask.height = W;
+  const id2 = new ImageData(W, W), px = id2.data, m = g.walk.m, at = (x, y) => x < 0 || y < 0 || x >= W || y >= W ? 0 : m[y * W + x];
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+    if (!m[y * W + x]) continue; const i = (y * W + x) * 4, edge = !at(x - 1, y) || !at(x + 1, y) || !at(x, y - 1) || !at(x, y + 1);
+    px[i] = 26; px[i + 1] = 102; px[i + 2] = 214; px[i + 3] = edge ? 255 : 40;
+  }
+  mask.getContext('2d').putImageData(id2, 0, 0);
+  const tr = o => ({ s: o.s, a: o.a, b: o.b, W: o.W }), autoMini = { s: g.walk.t.s, a: g.walk.t.a, b: g.walk.t.b, W: g.mini.width },
+    autoMap = { s: g.mt.s, a: g.mt.a, b: g.mt.b, W: g.map.width };
+  C = { loc, map: g.map, mini: g.mini, walk: g.walk, auto: { ...g.mt, ...autoMap }, autoMini, mt: tr(hm || autoMap), mi: tr(hi || autoMini),
+    pairs: { map: (hm?.pts || []).map(p => ({ ...p })), mini: (hi?.pts || []).map(p => ({ ...p })) }, pending: null, mask, scene, manual: !!h, miSet: !!hi };
+  $('cLoading').hidden = true;
+  const b = loc.bound; V.x = (b[0] + b[2]) * 8; V.y = (b[1] + b[3]) * 8;
+  resize(); fitView(); fillSide();
+  if (!pane.hidden) load3D();
+}
+$('cRetry').onclick = () => SEL && pickCal(SEL.id);
+function resize() { const r = cv.getBoundingClientRect(); if (!r.width) return; cv.width = r.width * devicePixelRatio; cv.height = r.height * devicePixelRatio; draw(); }
+new ResizeObserver(resize).observe(cv);
+function fitView() { if (!C) return; V.fit = V.z = Math.min(cv.width, cv.height) / (ext() * 1.25); draw(); }
+function zoomAt(f, px = cv.width / 2, py = cv.height / 2) {
+  const wx = (px - cv.width / 2) / V.z + V.x, wy = -(py - cv.height / 2) / V.z + V.y, z2 = Math.min(200, Math.max(0.05, V.z * f));
+  V.x = wx - (px - cv.width / 2) / z2; V.y = wy + (py - cv.height / 2) / z2; V.z = z2; draw();
+}
+$('zIn').onclick = () => zoomAt(1.25); $('zOut').onclick = () => zoomAt(1 / 1.25); $('zFit').onclick = fitView;
+
+// слои
+const LAYS = [['map', 'Карта', '#F1EADB', '#8C7556', 1.5], ['walk', 'Проходимая зона', 'rgba(26,102,214,.18)', '#1A66D6', 1.5], ['npc', 'NPC', '#fff', '#14243A', 2], ['mob', 'Мобы', '#5F6F85', '#5F6F85', 0], ['pairs', 'Пары точек', '#1A66D6', '#1A66D6', 0]];
+$('layers').innerHTML = LAYS.map(([k, t, f, s, w]) => `<button type="button" class="lay" role="checkbox" data-k="${k}" aria-checked="true" title="${t}"><span class="box">${icon('check', 10).replace('stroke-width="1.75"', 'stroke-width="4"')}</span>
+  <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><rect x="1" y="1" width="14" height="10" rx="2" fill="${f}" stroke="${s}" stroke-width="${w}"/></svg><span class="lt">${t}</span></button>`).join('');
+$('layers').onclick = e => { const b = e.target.closest('.lay'); if (!b) return; LAY[b.dataset.k] = !LAY[b.dataset.k]; b.setAttribute('aria-checked', LAY[b.dataset.k]); draw(); };
+const alphaTxt = () => $('cAlphaV').textContent = $('cAlpha').value + '%';
+$('cAlpha').oninput = () => { alphaTxt(); draw(); }; alphaTxt();
+$('whint').innerHTML = [['Клик', 'точка'], ['Тянуть', 'сдвиг карты'], ['Колесо', 'масштаб вида'], ['Alt+колесо', 'масштаб карты (+ / −)'], ['← ↑ → ↓', 'сдвиг карты'], ['ПКМ', 'или Пробел+тянуть — панорама'], ['Esc', 'отмена точки']]
+  .map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join('');
+
+// панель свойств: то, что есть и без загруженной карты (название, сложность), и остальное
+const exSwitch = () => { const r = rate(SEL); $('sEx').setAttribute('aria-checked', r.off); };
+function fillSideBase() {
+  const l = SEL; $('sEmpty').hidden = !!l; $('sBody').hidden = $('sFoot').hidden = !l; if (!l) return;
+  $('cName').textContent = l.name || l.id;
+  if (!$('sDw').children.length) $('sDw').innerHTML = dwHtml(true);
+  paintDw($('sDw'), l); exSwitch();
+  if (C) return;
+  $('cMeta').textContent = `${l.id} · ${sizeTxt(l)}`;
+  const st = ADMIN.calib[l.id] ? ['Ручная', 'ok'] : ['Авто', ''];
+  $('cBadge').className = 'badge l ' + st[1]; $('cBadge').textContent = st[0];
+  for (const el of document.querySelectorAll('#side .fit')) el.classList.add('na');
+  $('wtools').classList.add('off');
+  $('cSave').disabled = true; $('cSave').firstChild.textContent = 'Нечего сохранять'; $('cDel').disabled = true;
+  $('qLine').textContent = ''; $('meters').innerHTML = ''; $('qBadge').textContent = '—'; $('qBadge').className = 'badge';
+  $('pairs').tBodies[0].innerHTML = ''; $('noPairs').hidden = false; $('noPairs').textContent = 'Карта не загружена.'; $('cPend').hidden = true; $('cAvg').textContent = ''; $('cClear').disabled = true;
+}
+function fillSide() {
+  fillSideBase();
+  const l = C.loc;
+  for (const el of document.querySelectorAll('#side .fit')) el.classList.remove('na');
+  $('wtools').classList.remove('off');
+  $('cMeta').textContent = `${l.id} · ${sizeTxt(l)} · карта ${C.map.width} px · миникарта ${C.mini.width} px`;
+  $('cBadge').className = 'badge l ' + (dirty ? 'warn' : C.manual ? 'ok' : '');
+  $('cBadge').textContent = dirty ? 'Изменено, не сохранено' : C.manual ? 'Ручная' : 'Авто';
+  $('qBadge').className = 'badge ok'; $('qBadge').textContent = 'По правилу';
+  $('qLine').textContent = `${target === 'mini' ? 'миникарта' : 'карта'}: сторона = размер + ${FRAME} тайла, центр — центр bound, k = 1`; $('meters').innerHTML = '';
+  for (const b of $('cTarget').children) b.setAttribute('aria-checked', b.dataset.tg === target);
+  syncInputs(); $('cDel').disabled = !ADMIN.calib[l.id];
+  $('cSave').disabled = !dirty; $('cSave').firstChild.textContent = dirty ? 'Сохранить привязку' : C.manual ? 'Сохранено' : 'Нечего сохранять';
+  fillPairs();
+  const row = $('calItems').querySelector(`[data-id="${l.id}"]`); row?.classList.toggle('dirty', dirty);
+}
+function fillPairs() {
+  const m = T(), ps = P(), pd = C.pending;
+  $('pairs').tBodies[0].innerHTML = ps.map((p, i) => { const e = pairErr(m, p);
+    return `<tr class="${e > BAD ? 'bad' : ''}"><td><span class="num">${i + 1}</span></td><td class="mono">${p.x.toFixed(1)}, ${p.y.toFixed(1)}</td><td class="mono err">${e.toFixed(1)}</td>
+      <td><button type="button" class="del" data-del="${i}" aria-label="Удалить пару ${i + 1}" title="Удалить пару">${icon('trash', 14)}</button></td></tr>`; }).join('');
+  $('pairs').hidden = !ps.length;
+  $('noPairs').hidden = !!ps.length;
+  $('noPairs').textContent = C.manual && !ps.length ? 'Пар нет: ручная привязка задана перетаскиванием или числами.' : 'Пар пока нет. Привязка по правилу — ручная разметка обычно не нужна.';
+  const errs = ps.map(p => pairErr(m, p)), avg = errs.length ? errs.reduce((q, e) => q + e, 0) / errs.length : null;
+  $('cAvg').textContent = avg === null ? 'Средняя ошибка —' : ps.length < 3 ? `Средняя ошибка ${avg.toFixed(1)} ед. · проверка точности — от 3 пар` : `Средняя ошибка ${avg.toFixed(1)} ед.${errs.some(e => e > BAD) ? ' · больше 6 — красным' : ''}`;
+  $('cClear').disabled = !ps.length;
+  $('cPend').hidden = !pd;
+  if (pd) $('cPend').querySelector('span').textContent = pd.x !== undefined ? `Точка ${ps.length + 1} в 3D отмечена — кликни то же место на карте` : `Точка ${ps.length + 1} на карте отмечена — кликни то же место в 3D`;
+  $('p3xyz').textContent = pd?.x !== undefined ? `X ${pd.x.toFixed(1)} · Y ${pd.y.toFixed(1)}` : 'Кликни в 3D — точка мира';
+}
+$('pairs').onclick = e => { const b = e.target.closest('[data-del]'); if (!b) return; P().splice(+b.dataset.del, 1); refit(); };
+$('cClear').onclick = async () => {
+  if (!P().length) return;
+  const n = P().length;
+  if (await ask({ title: `Очистить ${pairsWord(n)}?`, body: 'Сама привязка останется как есть — пропадут только точки текущей картинки.', buttons: [{ t: 'Отмена', v: null, kbd: 'Esc' }, { t: 'Очистить', v: 1, cls: 'pri' }] })) { P().length = 0; C.pending = null; touch(); }
+};
+$('cTarget').onclick = e => { const b = e.target.closest('button'); if (!b || !C || b.dataset.tg === target) return; target = b.dataset.tg; C.pending = null; $('cAlpha').value = target === 'mini' ? 25 : 60; alphaTxt(); fillSide(); draw(); sync3D(); };
+function syncInputs() { const a = document.activeElement, m = T(); if (a?.id !== 'cK') $('cK').value = kOf(m).toFixed(4); if (a?.id !== 'cA') $('cA').value = m.a.toFixed(1); if (a?.id !== 'cB') $('cB').value = m.b.toFixed(1); }
+$('sDw').onclick = e => { if (!SEL || !dwClick(e, SEL)) return; rateChanged(SEL); };
+const toggleEx = () => { if (!SEL) return; setRate(SEL, 'off', !rate(SEL).off); rateChanged(SEL); };
+$('sEx').onclick = toggleEx;
+
+function touch() { dirty = true; if (target === 'mini') C.miSet = true; fillSide(); draw(); sync3D(); }
+// пары → привязка; пересчёт при любом изменении набора точек
+function refit() { const r = fitPairs(P(), T()); if (r) Object.assign(T(), r); touch(); }
+// масштаб картинки вокруг мировой точки (px, py): точка под курсором остаётся на месте
+function scaleMap(f, px, py) { const m = T(), s2 = m.s * f; m.a += (m.s - s2) * px; m.b += (s2 - m.s) * py; m.s = s2; touch(); }
+$('cK').onchange = () => { const k = +$('cK').value; if (k > 0.3 && k < 5) scaleMap((T().W / (k * (ext() + FRAME * 16))) / T().s, V.x, V.y); };
+$('cA').onchange = () => { T().a = +$('cA').value; touch(); };
+$('cB').onchange = () => { T().b = +$('cB').value; touch(); };
+function saveCal() {
+  if (!C) return;
+  const r = o => ({ s: +o.s.toFixed(5), a: +o.a.toFixed(2), b: +o.b.toFixed(2), W: o.W }), pts = ps => ps.map(p => ({ x: +p.x.toFixed(2), y: +p.y.toFixed(2), u: +p.u.toFixed(1), v: +p.v.toFixed(1) }));
+  const e = { ...r(C.mt), k: +kOf(C.mt).toFixed(4) };
+  if (C.pairs.map.length) e.pts = pts(C.pairs.map);
+  if (C.miSet) { e.mini = r(C.mi); if (C.pairs.mini.length) e.mini.pts = pts(C.pairs.mini); }
+  ADMIN.calib[C.loc.id] = e; C.manual = true; dirty = false; queueSave(); fillSide(); buildCalList(); paintCard(cardOf.get(String(C.loc.id)));
+}
+$('cSave').onclick = saveCal;
+$('cAuto').onclick = () => { Object.assign(T(), target === 'mini' ? C.autoMini : { s: C.auto.s, a: C.auto.a, b: C.auto.b, W: C.map.width }); P().length = 0; C.pending = null; touch(); };
+$('cDel').onclick = async () => {
+  if (!await ask({ title: `Убрать ручную привязку «${C.loc.name}»?`, body: 'Сотрутся привязка обеих картинок и все пары точек; в геогессере снова будет привязка по правилу.', buttons: [{ t: 'Отмена', v: null, kbd: 'Esc' }, { t: 'Убрать ручную', v: 1, cls: 'danger' }] })) return;
+  delete ADMIN.calib[C.loc.id]; C.manual = false; C.miSet = false; Object.assign(C.mt, { s: C.auto.s, a: C.auto.a, b: C.auto.b }); Object.assign(C.mi, C.autoMini);
+  C.pairs = { map: [], mini: [] }; C.pending = null; dirty = false; queueSave(); fillSide(); buildCalList(); draw(); sync3D(); paintCard(cardOf.get(String(C.loc.id)));
+};
+const step = d => { const list = LOCS.filter(hasMaps); if (!list.length) return; const i = SEL ? list.findIndex(l => l.id === SEL.id) : -1; pickCal(list[(i + d + list.length) % list.length].id); };
+$('cPrev').onclick = () => step(-1); $('cNext').onclick = () => step(1);
+
+// ---------- 3D-вид рядом (тот же вьюер index.html во фрейме, доступ через window.rq) ----------
+const pane = $('pane3d'); let fr = null, rq3 = null;
+const camBtns = on => { $('cCam').disabled = $('cCam2').disabled = !on; };
+function load3D() {
+  if (!C || (fr && fr.dataset.loc == C.loc.id && rq3)) return;
+  fr?.remove(); rq3 = null; camBtns(false);
+  const f = fr = document.createElement('iframe'); f.dataset.loc = C.loc.id; f.title = '3D-вид'; f.src = `index.html?loc=${C.loc.id}`;
+  const h = e => {
+    if (e.source !== f.contentWindow || e.data?.rq !== 'ready') return; removeEventListener('message', h);
+    if (fr !== f) return; rq3 = f.contentWindow.rq; camBtns(true);
+    // вьюер стартует с высоты ~500 над локацией, а туман начинается с 200 — без этого всё заливается цветом тумана
+    for (const cb of ['cFog', 'cSky']) { const c = f.contentWindow.document.getElementById(cb); if (c?.checked) c.click(); }
+    const hud = f.contentWindow.document.getElementById('hud'); if (hud) hud.style.display = 'none';   // свои плашки поверх, панель вьюера не нужна
+    // у вьюера зум не ограничен: камера схлопывается в точку цели (расстояние 0) и вид ломается. Ставим пределы,
+    // не даём уйти под горизонт, цель — на землю, зум — к курсору (удобно подбираться к месту для отметки)
+    const { controls: ct } = rq3, tg = ct.target, gz = rq3.groundZ(tg.x, tg.y);
+    if (gz !== null && gz !== undefined) { tg.z = gz; ct.update(); }
+    Object.assign(ct, { minDistance: 4, maxDistance: 900, maxPolarAngle: Math.PI * 0.47, zoomToCursor: true, zoomSpeed: 0.7 }); ct.update();
+    const el = rq3.renderer.domElement; let d = null;   // клик без перетаскивания — выбор точки (перетаскивание — вращение камеры)
+    el.addEventListener('pointerdown', ev => { d = { x: ev.clientX, y: ev.clientY }; });
+    // точка ставится с задержкой: двойной клик во вьюере — перелёт к месту, а не две отметки подряд (вторая создала бы новую пару)
+    let pt = 0; el.addEventListener('dblclick', () => clearTimeout(pt));
+    el.addEventListener('pointerup', ev => { if (d && ev.button === 0 && !ev.shiftKey && !ev.ctrlKey && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 4) { clearTimeout(pt); const e2 = { clientX: ev.clientX, clientY: ev.clientY }; pt = setTimeout(() => pick3D(e2), 260); } d = null; });
+    // клавиши админки работают и когда фокус во фрейме
+    f.contentWindow.addEventListener('keydown', ev => { if (['Escape', 'KeyV'].includes(ev.code) || ev.key === 'Escape') onKey(ev); });
+    sync3D();
+  };
+  addEventListener('message', h); pane.prepend(f);   // под плашками 3D-вида
+}
+function toggle3D(on = pane.hidden) {
+  pane.hidden = !on; $('t3d').setAttribute('aria-pressed', on); $('c3d').setAttribute('aria-pressed', on);
+  if (on) load3D(); resize();
+}
+$('t3d').onclick = $('c3d').onclick = () => toggle3D(); $('x3d').onclick = () => toggle3D(false);
+function pick3D(ev) {
+  const { THREE, camera, groups, renderer } = rq3, r = renderer.domElement.getBoundingClientRect(), rc = new THREE.Raycaster();
+  rc.setFromCamera(new THREE.Vector2((ev.clientX - r.left) / r.width * 2 - 1, -((ev.clientY - r.top) / r.height * 2 - 1)), camera);
+  const hit = rc.intersectObjects([groups.tiles, groups.levels, groups.objs].filter(Boolean), true)[0];
+  if (hit) setWorldPoint(hit.point.x, hit.point.y);
+}
+$('cCam').onclick = $('cCam2').onclick = () => { const t = rq3?.controls.target; if (t) setWorldPoint(t.x, t.y); };
+function setWorldPoint(x, y) { C.pending ||= {}; C.pending.x = x; C.pending.y = y; commitPending(); }
+function commitPending() {
+  const p = C.pending;
+  if (p && p.x !== undefined && p.u !== undefined) { P().push({ x: p.x, y: p.y, u: p.u, v: p.v }); C.pending = null; refit(); }
+  else { fillPairs(); draw(); sync3D(); }
+}
+// метки точек в 3D: синие — готовые пары (красные — с большой ошибкой), белая — ждущая пары
+function sync3D() {
+  if (!rq3 || !C) return; const { THREE, scene } = rq3;
+  scene.getObjectByName('adminPts')?.removeFromParent();
+  const g = new THREE.Group(); g.name = 'adminPts';
+  const add = (x, y, col, text) => {
+    const z = rq3.floorZ(x, y, 3) ?? 0, m = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 8), new THREE.MeshBasicMaterial({ color: col, depthTest: false }));
+    m.position.set(x, y, z + 0.5); m.renderOrder = 999; g.add(m);
+    const c = document.createElement('canvas'); c.width = c.height = 64; const q = c.getContext('2d');
+    q.font = '800 44px Manrope, system-ui'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.lineWidth = 7; q.strokeStyle = '#14243A'; q.strokeText(text, 32, 34); q.fillStyle = '#fff'; q.fillText(text, 32, 34);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
+    sp.position.set(x, y, z + 2.2); sp.scale.set(2.2, 2.2, 1); sp.renderOrder = 1000; g.add(sp);
+  };
+  const m = T();
+  P().forEach((p, i) => add(p.x, p.y, pairErr(m, p) > BAD ? 0xC8372D : 0x1A66D6, String(i + 1)));
+  if (C.pending?.x !== undefined) add(C.pending.x, C.pending.y, 0xffffff, String(P().length + 1));
+  scene.add(g);
+}
+
+function draw() {
+  const w = cv.width, h = cv.height;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
+  $('cEmpty').hidden = !!SEL;
+  if (!C) { $('zVal').textContent = '—'; return; }
+  const z = V.z, dpr = devicePixelRatio;
+  $('zVal').textContent = Math.round(V.z / V.fit * 100) + '%';
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  // картинка с привязкой (a, b, s): пиксель (u, v) → экран; x = (u − a)/s, y = (b − v)/s
+  const place = (img, m) => { const k = z / m.s; ctx.setTransform(k, 0, 0, k, -m.a * k - V.x * z + w / 2, -m.b * k + V.y * z + h / 2); ctx.drawImage(img, 0, 0); };
+  if (LAY.map) { ctx.globalAlpha = $('cAlpha').value / 100; place(C.map, C.mt); }
+  ctx.globalAlpha = 1;
+  if (LAY.walk) { ctx.imageSmoothingEnabled = false; place(C.mask, C.mi); ctx.imageSmoothingEnabled = true; }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const sx = x => (x - V.x) * z + w / 2, sy = y => -(y - V.y) * z + h / 2;
+  const b = C.loc.bound; ctx.strokeStyle = 'rgba(26,102,214,.45)'; ctx.lineWidth = dpr; ctx.setLineDash([6 * dpr, 5 * dpr]);
+  ctx.strokeRect(sx(b[0] * 16), sy(b[3] * 16), (b[2] - b[0]) * 16 * z, (b[3] - b[1]) * 16 * z); ctx.setLineDash([]);
+  if (C.scene) {
+    if (LAY.mob) { ctx.fillStyle = '#5F6F85'; for (const p of C.scene.spots || []) { ctx.beginPath(); ctx.arc(sx(p[0]), sy(p[1]), 2.5 * dpr, 0, 7); ctx.fill(); } }
+    if (LAY.npc) { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#14243A'; ctx.lineWidth = 1.5 * dpr; for (const n of C.scene.npcs || []) { ctx.beginPath(); ctx.arc(sx(n.x), sy(n.y), 5 * dpr, 0, 7); ctx.fill(); ctx.stroke(); } }
+  }
+  // пары: диск с номером — где отмечено на картинке, кольцо — эта точка мира по найденной привязке, пунктир — расхождение
+  const m = T(), font = s => `800 ${s * dpr}px Manrope, system-ui, sans-serif`;
+  const disc = (x, y, col, text, dashed) => {
+    ctx.beginPath(); ctx.arc(x, y, 10 * dpr, 0, 7);
+    if (dashed) { ctx.fillStyle = '#fff'; ctx.fill(); ctx.setLineDash([3.5 * dpr, 2.5 * dpr]); ctx.strokeStyle = col; ctx.lineWidth = 2 * dpr; ctx.stroke(); ctx.setLineDash([]); }
+    else { ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * dpr; ctx.stroke(); }
+    ctx.fillStyle = dashed ? col : '#fff'; ctx.font = font(11); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x, y + 0.5 * dpr);
+  };
+  const pill = (x, y, text, bg) => {
+    ctx.font = font(12); const tw = ctx.measureText(text).width, pw = tw + 20 * dpr, ph = 24 * dpr;
+    ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(x, y - ph / 2, pw, ph, 8 * dpr); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + 10 * dpr, y + 0.5 * dpr);
+  };
+  if (LAY.pairs) P().forEach((p, i) => {
+    const [wx, wy] = px2w(m, p.u, p.v), e = pairErr(m, p), col = e > BAD ? '#C8372D' : '#1A66D6';
+    ctx.strokeStyle = col; ctx.lineWidth = 2 * dpr; ctx.setLineDash([4 * dpr, 3 * dpr]); ctx.beginPath(); ctx.moveTo(sx(wx), sy(wy)); ctx.lineTo(sx(p.x), sy(p.y)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(sx(p.x), sy(p.y), 4.5 * dpr, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 2 * dpr; ctx.stroke();
+    disc(sx(wx), sy(wy), col, String(i + 1), false);
+    if (e > BAD) pill(sx(wx) + 14 * dpr, sy(wy), `ошибка ${e.toFixed(1)}`, '#C8372D');
+  });
+  const pd = C.pending, nn = String(P().length + 1);
+  if (pd?.x !== undefined) { disc(sx(pd.x), sy(pd.y), '#1A66D6', nn, true); pill(sx(pd.x) + 14 * dpr, sy(pd.y), 'Кликни то же место на карте', '#14243A'); }
+  if (pd?.u !== undefined) { const [wx, wy] = px2w(m, pd.u, pd.v); disc(sx(wx), sy(wy), '#1A66D6', nn, true); pill(sx(wx) + 14 * dpr, sy(wy), 'Отметь то же место в 3D', '#14243A'); }
+}
+
+// мышь: левая — двигает картинку (клик без сдвига — отметка точки), правая/средняя/Пробел — вид
+let drag = null, space = false;
+addEventListener('keyup', e => { if (e.code === 'Space') space = false; });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('pointerdown', e => { if (!C) return; drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, view: e.button !== 0 || space, moved: false }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) { drag.moved = true; cv.classList.add('drag'); }
+  if (!drag.moved) return;
+  const dx = (e.clientX - drag.lx) * devicePixelRatio, dy = (e.clientY - drag.ly) * devicePixelRatio; drag.lx = e.clientX; drag.ly = e.clientY;
+  if (drag.view) { V.x -= dx / V.z; V.y += dy / V.z; draw(); }
+  else { const m = T(); m.a -= m.s * dx / V.z; m.b -= m.s * dy / V.z; touch(); }
+});
+cv.addEventListener('pointerup', e => {
+  const d = drag; drag = null; cv.classList.remove('drag');
+  if (!d || d.moved || d.view || !C) return;
+  const r = cv.getBoundingClientRect(), m = T();
+  const wx = ((e.clientX - r.left) * devicePixelRatio - cv.width / 2) / V.z + V.x, wy = -((e.clientY - r.top) * devicePixelRatio - cv.height / 2) / V.z + V.y;
+  C.pending ||= {}; C.pending.u = m.a + m.s * wx; C.pending.v = m.b - m.s * wy; commitPending();
+});
+cv.addEventListener('wheel', e => {
+  if (!C) return; e.preventDefault();
+  const r = cv.getBoundingClientRect(), px = (e.clientX - r.left) * devicePixelRatio, py = (e.clientY - r.top) * devicePixelRatio;
+  const wx = (px - cv.width / 2) / V.z + V.x, wy = -(py - cv.height / 2) / V.z + V.y, f = Math.exp(-e.deltaY * 0.0015);
+  if (e.altKey) scaleMap(1 / f, wx, wy);   // колесо вверх — картинка крупнее (s меньше)
+  else zoomAt(f, px, py);
+}, { passive: false });
+
+function calKey(e) {
+  if (e.code === 'BracketLeft') { e.preventDefault(); step(-1); return; }
+  if (e.code === 'BracketRight') { e.preventDefault(); step(1); return; }
+  if (!SEL) return;
+  if (e.code === 'KeyX' && !e.ctrlKey) { e.preventDefault(); toggleEx(); return; }
+  const lk = LVKEY[e.code];
+  if (lk && !e.ctrlKey && !e.altKey) { e.preventDefault(); if (rate(SEL)[lk[0]] !== lk[1]) { setRate(SEL, lk[0], lk[1]); rateChanged(SEL); } return; }
+  if (!C) return;
+  if (e.key === 'Escape' && C.pending) { C.pending = null; fillPairs(); draw(); sync3D(); return; }
+  if (e.code === 'KeyV') { toggle3D(); return; }
+  if (e.code === 'Digit0' || e.code === 'Numpad0') { fitView(); return; }
+  const big = e.shiftKey ? 10 : 1, m = T();
+  // стрелка двигает изображение на экране: вправо — a уменьшается, вверх — b растёт
+  const mv = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+  if (mv) { m.a += mv[0] * big * 0.5; m.b += mv[1] * big * 0.5; e.preventDefault(); touch(); }
+  else if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') scaleMap(1 / (1 + 0.001 * big), V.x, V.y);
+  else if (e.key === '-' || e.code === 'NumpadSubtract') scaleMap(1 + 0.001 * big, V.x, V.y);
+}
+function onKey(e) {
+  if (modal()) return;
+  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS') { e.preventDefault(); if (TAB === 'cal' && dirty) saveCal(); return; }
+  if (e.code === 'Space' && !typing(e) && !/^(BUTTON|A)$/.test(e.target.tagName)) { space = true; e.preventDefault(); return; }
+  if (typing(e)) { if (e.key === 'Escape') e.target.blur(); return; }
+  if (e.key === 'Escape' && TAB === 'types') { if (!$('keys').hidden) showKeys(false); $('bulk').classList.remove('open'); return; }
+  if (TAB === 'types') typesKey(e); else calKey(e);
+}
+addEventListener('keydown', onKey);
+addEventListener('pointerdown', e => { if (!e.target.closest('#bulk, #bulkMenuBtn')) { $('bulk').classList.remove('open'); $('bulkMenuBtn').setAttribute('aria-expanded', false); } });
+
+// ссылка вида admin.html#cal=5379 открывает привязку сразу
+const mh = location.hash.match(/cal=(\d+)/);
+if (mh) openCal(+mh[1]); else tab('types');
+</script>
+</body>
+</html>

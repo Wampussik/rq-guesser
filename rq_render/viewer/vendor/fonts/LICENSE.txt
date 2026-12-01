@@ -1,0 +1,3 @@
+Cormorant (Christian Thalmann) и Manrope (Mikhail Sharanda) — SIL Open Font License 1.1,
+https://openfontlicense.org. Скачаны с Google Fonts (подмножества cyrillic + latin, вариативные по весу),
+fonts.css — их @font-face с локальными путями.

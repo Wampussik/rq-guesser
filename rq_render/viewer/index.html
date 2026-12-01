@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>RQ Location Viewer</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #ddd; font: 13px system-ui, sans-serif; overflow: hidden; }
+  #hud { position: fixed; left: 8px; top: 8px; background: rgba(0,0,0,.6); padding: 6px 10px; border-radius: 6px; }
+  #hud label { margin-right: 10px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/build/three.module.js",
+  "three/addons/": "./vendor/three/examples/jsm/"
+} }
+</script>
+<script src="locations.js"></script>
+</head>
+<body>
+<div id="hud">
+  <select id="loc"></select> <span id="stat">загрузка…</span><br>
+  <label><input type="checkbox" id="cTiles" checked> ландшафт</label>
+  <label title="срезать клетки ландшафта подземелий выше этой высоты (заглушки над стенами); пусто — не срезать">срез z ≤ <input id="iCut" type="number" step="1" style="width:4em"></label>  <label><input type="checkbox" id="cLevels" checked> стены</label>
+  <label><input type="checkbox" id="cObjs" checked> объекты</label>
+  <label title="свет и цвета из .loc2 (иначе — простой нейтральный свет)"><input type="checkbox" id="cLit" checked> свет игры</label>
+  <label><input type="checkbox" id="cOmni" checked> факелы</label>
+  <label><input type="checkbox" id="cFog" checked> туман</label>
+  <label><input type="checkbox" id="cSky" checked> небо</label>
+  <label><input type="checkbox" id="cWater" checked> вода</label>
+  <label><input type="checkbox" id="cShadow" checked> тени</label>
+  <label><input type="checkbox" id="cNpc" checked> NPC</label>
+  <label title="объекты между камерой и точкой обзора (стволы, лианы, крыши) — полупрозрачные, как в игре"><input type="checkbox" id="cFade" checked> сквозь заслоняющие</label>
+  <label title="край земли у оврагов и ям по деталям уровня: земля, нависающая над деталью, отсекается шейдером (экспериментально)"><input type="checkbox" id="cClip"> край по деталям</label>
+  <label><input type="checkbox" id="cFlipV"> flipV</label>
+  <label><input type="checkbox" id="cRotNeg"> rot−</label>
+  <button id="bTop">сверху</button> <button id="bRand">случайный вид</button><br>
+  <small style="opacity:.7">ПКМ/Shift+ЛКМ — сдвиг, WASD/стрелки — перемещение, двойной клик — к точке</small>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { DDSLoader } from 'three/addons/loaders/DDSLoader.js';
+import { gunzipSync } from 'three/addons/libs/fflate.module.js';
+import { fetchScene, fetchBuf, masksPath } from './locfiles.js';
+
+const LOCS = window.RQ_LOCS || [];
+const loc = new URLSearchParams(location.search).get('loc') || (LOCS[0] && LOCS[0].id) || '5379';
+const base = loc + '/';
+// время этапов загрузки, мс от старта модуля (rq.timing; уходит родителю в сообщении ready)
+const T0 = performance.now(), timing = {}, mark = k => { timing[k] = Math.round(performance.now() - T0); };
+// ошибки загрузки и отрисовки — родителю (геогессер не ждёт таймаут, обзор 3D показывает их у локации)
+const report = (e, stage) => { console.error(e); window.parent?.postMessage({ rq: 'error', loc, stage, msg: String(e?.message || e) }, '*'); };
+addEventListener('error', e => report(e.error || e.message, 'load'));
+addEventListener('unhandledrejection', e => report(e.reason, 'load'));
+const sel = document.getElementById('loc');
+for (const l of LOCS) sel.add(new Option(`${l.id} ${l.name}`, l.id, false, String(l.id) === String(loc)));
+sel.onchange = () => { location.search = '?loc=' + sel.value; };
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(devicePixelRatio);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x202028);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 2000);
+camera.up.set(0, 0, 1);
+const controls = new OrbitControls(camera, renderer.domElement);
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+// scene.json — всегда свежий; остальное с ?v=<версия scene.json> и из кэша браузера (см. locfiles.js)
+const { S, ver } = await fetchScene(loc);
+const getBuf = p => fetchBuf(ver(p));
+const masksP = getBuf(masksPath(S));
+// ?hd=1 — HD-режим (нейро-текстуры, PBR, AO, bloom; см. hd.js), ?bare — без панели (страница сравнения compare.html)
+const QS = new URLSearchParams(location.search);
+const HD = QS.get('hd') === '1' ? await import('./hd.js') : null, hdTex = HD ? await HD.hdList(loc) : {};
+let hdCtl = null;
+if (QS.has('bare')) document.getElementById('hud').style.display = 'none';
+mark('scene');
+
+// ---- окружение из .loc2 (S.env): general.lit, omnis, skymesh, water — см. docs/render-formats.md
+// Цвета в файле — sRGB 0..1 (бывают > 1 как усиление). Что значат fds/fde/fht/fhh, точно
+// неизвестно: туман линейный от fds·FOG_NEAR до fde·FOG_FAR — подобрано на глаз так, чтобы
+// дальние холмы уходили в дымку, а не превращались в сплошную стену цвета тумана.
+const E = S.env || {}, L = E.lit || {};
+const srgb = (a, d) => { const v = a || d; return new THREE.Color().setRGB(v[0], v[1], v[2], THREE.SRGBColorSpace); };
+const FOG_NEAR = 200, FOG_FAR = 400;
+const fogColor = srgb(L.fco, [0.13, 0.13, 0.16]);
+// ×π: в three r155+ «физические» единицы света, без него ламберт выходит в π раз темнее,
+// а нужно как в игре: цвет = текстура × (amb + dif·cos)
+const ambient = new THREE.AmbientLight(0xffffff, Math.PI), sun = new THREE.DirectionalLight(0xffffff, Math.PI);
+scene.add(ambient, sun, sun.target);
+function applyLighting(game) {
+  if (game) { ambient.color.copy(srgb(L.amb, [0.5, 0.5, 0.55])); sun.color.copy(srgb(L.dif, [1, 1, 1])); sun.position.set(...(L.dir || [0.4, 0.3, 1])); }
+  else { ambient.color.setRGB(0.55, 0.55, 0.6); sun.color.setRGB(1.1, 1.1, 1.1); sun.position.set(0.4, 0.3, 1); }
+}
+function applyFog(on) {
+  scene.fog = on ? new THREE.Fog(fogColor, (L.fds ?? 0.5) * FOG_NEAR, Math.max((L.fde ?? 1) * FOG_FAR, (L.fds ?? 0.5) * FOG_NEAR + 10)) : null;
+  scene.background = on || !E.sky ? fogColor : new THREE.Color(0x202028);
+}
+applyLighting(true); applyFog(true);
+
+// точечные источники (факелы и пр.): p = [x, y, z, радиус], c — цвет с усилением.
+// Их бывают сотни, а каждый источник утяжеляет шейдер — держим 8 ближайших к точке обзора.
+const OMNI_N = 8, omniPool = [];
+for (let i = 0; i < OMNI_N; i++) { const l = new THREE.PointLight(0xffffff, 0, 1, 1); scene.add(l); omniPool.push(l); }
+let omniOn = true, omniKey = '';
+function updateOmni() {
+  const t = controls.target, key = omniOn + ':' + t.x.toFixed(0) + ',' + t.y.toFixed(0) + ',' + t.z.toFixed(0);
+  if (key === omniKey) return; omniKey = key;
+  const list = omniOn ? (E.omni || []).map(o => ({ o, d: Math.hypot(o.p[0] - t.x, o.p[1] - t.y, o.p[2] - t.z) - o.p[3] }))
+    .sort((a, b) => a.d - b.d).slice(0, OMNI_N) : [];
+  omniPool.forEach((l, i) => {
+    const e = list[i]; if (!e) { l.intensity = 0; return; }
+    const c = e.o.c, m = Math.max(c[0], c[1], c[2], 1e-3);
+    l.position.set(e.o.p[0], e.o.p[1], e.o.p[2]); l.distance = e.o.p[3] * 1.5;
+    l.color.setRGB(c[0] / m, c[1] / m, c[2] / m, THREE.SRGBColorSpace); l.intensity = Math.PI * m;
+  });
+}
+// DDS в сборке для сайта сжаты gzip (*.dds.gz, см. locfiles.js) — распаковываем перед разбором
+class GzDDSLoader extends DDSLoader {
+  parse(buffer, loadMipmaps) {
+    const b = new Uint8Array(buffer);
+    if (b[0] === 0x1f && b[1] === 0x8b) { const u = gunzipSync(b); buffer = u.byteOffset || u.byteLength !== u.buffer.byteLength ? u.slice().buffer : u.buffer; }
+    return super.parse(buffer, loadMipmaps);
+  }
+}
+const dds = new GzDDSLoader(); const texCache = {}; const mats = {};
+// Кубокарта DDS (6 граней — отражения воды *_cuber_*, *water_env*) вместо обычной текстуры: так бывает у
+// портала-острова и пр. DDSLoader кладёт грани в image[], mipmaps нет, и three.js падает при загрузке в GPU —
+// раньше это насмерть останавливало отрисовку (чёрный экран, «Танцующий лес»). Берём первую грань.
+function cubeAs2D(t) {
+  if (!Array.isArray(t.image)) return;
+  const f = t.image[0]; t.image = { width: f.width, height: f.height }; t.mipmaps = f.mipmaps; t.needsUpdate = true;
+}
+// цветовые текстуры — sRGB (иначе картинка белёсая при честном освещении)
+const texture = tex => {
+  let m = texCache[tex];
+  if (!m) {
+    m = texCache[tex] = hdTex[tex] ? HD.hdTexture(ver(hdTex[tex]), renderer.capabilities.getMaxAnisotropy()) : dds.load(ver(tex), cubeAs2D);
+    m.wrapS = m.wrapT = THREE.RepeatWrapping; if (!hdTex[tex]) m.anisotropy = HD ? renderer.capabilities.getMaxAnisotropy() : 4; m.colorSpace = THREE.SRGBColorSpace;
+  }
+  return m;
+};
+// Альфа у DXT5 не всегда прозрачность: в «имя__имя_dxt5» и «*_spec*» там карта блеска.
+// Ландшафт прозрачным не бывает вообще; у мешей альфа-тест только для настоящих вырезов (листва, решётки).
+// У деталей уровня (level = true) прозрачная часть обычной стены/берега — «крышка» над землёй тайла
+// (lev_1_1 в Кванике): вырез, земля под ним рисуется (см. cellShown). Явно прозрачные по имени
+// (alfa_plane, hole_alfa, wall_torn) — мягкое смешивание.
+function material(tex, terrain = false, level = false) {
+  const alpha = !terrain && tex && !/__|_spec/i.test(tex);
+  const mode = !alpha ? 'opaque' : !level ? 'cutout' : /alfa|alpha|torn|plane|hole/i.test(tex) ? 'blend' : 'cutout';
+  const key = (tex || '-') + '|' + mode;
+  if (mats[key]) return mats[key];
+  let map = null;
+  if (tex) map = texture(tex);
+  return mats[key] = new THREE.MeshLambertMaterial({ map, color: map ? 0xffffff : 0x888899, side: THREE.DoubleSide,
+    alphaTest: mode === 'cutout' ? 0.4 : mode === 'blend' ? 0.02 : 0, transparent: mode === 'blend', depthWrite: mode !== 'blend' });
+}
+// меш: все части качаются параллельно; кэш хранит промис, чтобы одинаковые меши не запрашивались дважды
+const geoms = {}, geomP = {};
+function meshGroup(name) {
+  return geomP[name] ||= Promise.all(S.meshes[name].subs.map(async s => {
+    const buf = await getBuf(s.bin);
+    const pos = new Float32Array(buf, 0, s.nv * 3), uv = new Float32Array(buf, s.nv * 12, s.nv * 2);
+    const idx = new Uint32Array(buf, s.nv * 20, s.nt * 3);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
+    return { g, tex: s.tex, mat: s.mat, uv0: uv.slice() };
+  })).then(parts => geoms[name] = parts);
+}
+// Раньше меши качались строго по одному (await в цикле по объектам) — сотни запросов подряд.
+// Теперь все нужные запрашиваются сразу, а расстановка ниже берёт их из кэша.
+const E0 = S.env || {};
+const used = new Set([...S.levels.map(l => l.mesh), ...S.objs.map(o => o.mesh), ...(S.npcs || []).flatMap(n => n.parts.map(p => p.mesh)), ...(E0.sky ? [E0.sky] : [])]);
+const meshesP = Promise.all([...used].filter(n => S.meshes[n]).map(meshGroup));
+const masks = new Uint8Array(await masksP);
+await meshesP; mark('files');
+const groups = { tiles: new THREE.Group(), levels: new THREE.Group(), objs: new THREE.Group() };
+Object.values(groups).forEach(g => scene.add(g));
+
+// ландшафт: сетка 33×33 высот (блок 2), клетки 0.5×0.5. У подземелий высоты блока 2
+// нулевые, а высота земли — в блоке 4 (t.cells): знаковый байт × 0.5 на клетку; тогда
+// клетка — плоская площадка на своей высоте. Клетки с высотой null (страховка экспорта) пропускаются.
+// cellMax — срезать клетки выше этой высоты (заглушки над массивом стен), null — не срезать.
+// Смешивание материалов тайла: маска 128×128 (в masks.bin по N-1 байт на тексель,
+// вперемешку) -> RGBA-текстура, канал j = вес материала texs[j].
+const blank = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); blank.needsUpdate = true;
+let maskTransposed = false;  // отладка ориентации маски: rq.setMaskT(true)
+const tileMats = new Map();
+// ---- «край по деталям» (экспериментально, clip=1 / чекбокс / rq.setClip): верх деталей уровня снимается
+// ортографическим рендером в float-текстуру (мировая z + 1000, 0 — детали нет), а шейдер земли отсекает
+// фрагмент, если деталь под ним ниже больше чем на CLIP_THR (земля плато, нависшая над оврагом или ямой).
+// Тени от отсечённой земли остаются (теневой проход шейдер земли не использует), луч по ней тоже попадает.
+let clipOn = new URLSearchParams(location.search).get('clip') === '1';
+const CLIP_THR = 1.0, CLIP_RES = 4;   // порог по высоте; пикселей на единицу (меньше, если не влезает в текстуру)
+const clipU = { tClipTop: { value: new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType) },
+  uClipRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uClipOn: { value: 0 }, uClipThr: { value: CLIP_THR } };
+clipU.tClipTop.value.needsUpdate = true;
+function patchClip(sh) {
+  Object.assign(sh.uniforms, clipU);
+  sh.vertexShader = 'varying vec3 vWp;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vWp = position;');
+  sh.fragmentShader = 'uniform sampler2D tClipTop; uniform vec4 uClipRect; uniform float uClipOn, uClipThr;\nvarying vec3 vWp;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+  if (uClipOn > 0.5) {
+    vec2 cq = (vWp.xy - uClipRect.xy) / uClipRect.zw;
+    if (cq.x >= 0.0 && cq.y >= 0.0 && cq.x < 1.0 && cq.y < 1.0) {
+      float lt = texture2D(tClipTop, cq).r;
+      if (lt > 0.5 && lt - 1000.0 < vWp.z - uClipThr) discard;
+    }
+  }`);
+}
+const single = {};
+function terrainMaterial(t) {
+  const texs = t.texs || []; const n = Math.min(texs.length, 5);
+  if (n <= 1) {
+    const k = texs[0] || '-';
+    if (!single[k]) {
+      const map = texs[0] ? texture(texs[0]) : null;
+      const m = single[k] = new THREE.MeshLambertMaterial({ map, color: map ? 0xffffff : 0x888899, side: THREE.DoubleSide });
+      m.onBeforeCompile = patchClip; m.customProgramCacheKey = () => 'rq-terrain1';
+    }
+    return single[k];
+  }
+  const key = t.x + ',' + t.y + (maskTransposed ? 'T' : '');
+  if (tileMats.has(key)) return tileMats.get(key);
+  const k = n - 1, src = masks.subarray(t.mask, t.mask + k * 16384), rgba = new Uint8Array(16384 * 4);
+  for (let r = 0; r < 128; r++) for (let c = 0; c < 128; c++) {
+    const i = r * 128 + c, s = (maskTransposed ? c * 128 + r : i) * k;
+    for (let j = 0; j < 4; j++) rgba[i * 4 + j] = j < k ? src[s + j] : 0;
+  }
+  const maskTex = new THREE.DataTexture(rgba, 128, 128); maskTex.magFilter = maskTex.minFilter = THREE.LinearFilter; maskTex.needsUpdate = true;
+  // база — ПОСЛЕДНИЙ материал списка, поверх по порядку texs[0..n-2] с весами байтов 0..n-2
+  // (подобрано по непрерывности весов через границы тайлов, см. docs/render-formats.md)
+  const layers = [0, 1, 2, 3].map(i => i < n - 1 && texs[i] ? texture(texs[i]) : blank);
+  const m = new THREE.MeshLambertMaterial({ map: texs[n - 1] ? texture(texs[n - 1]) : blank, side: THREE.DoubleSide });
+  m.onBeforeCompile = sh => {
+    patchClip(sh);
+    Object.assign(sh.uniforms, { tMask: { value: maskTex }, tL1: { value: layers[0] }, tL2: { value: layers[1] }, tL3: { value: layers[2] }, tL4: { value: layers[3] },
+      tileOrigin: { value: new THREE.Vector2(t.x * 16, t.y * 16) } });
+    sh.vertexShader = 'uniform vec2 tileOrigin;\nvarying vec2 vMaskUv;\n' + sh.vertexShader.replace('#include <uv_vertex>',
+      '#include <uv_vertex>\n  vMaskUv = (position.xy - tileOrigin) / 16.0;');
+    sh.fragmentShader = 'uniform sampler2D tMask, tL1, tL2, tL3, tL4;\nvarying vec2 vMaskUv;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+      vec3 col = texture2D(map, vMapUv).rgb; vec4 w = texture2D(tMask, vMaskUv);
+      col = mix(col, texture2D(tL1, vMapUv).rgb, w.r);
+      col = mix(col, texture2D(tL2, vMapUv).rgb, w.g);
+      col = mix(col, texture2D(tL3, vMapUv).rgb, w.b);
+      col = mix(col, texture2D(tL4, vMapUv).rgb, w.a);
+      diffuseColor.rgb *= col;`);
+  };
+  m.customProgramCacheKey = () => 'rq-terrain';
+  tileMats.set(key, m); return m;
+}
+// Тайлы с деталью уровня (t.empty: вырожденные габариты ландшафта в блоке 6). Высоты блока 2 у них
+// рельеф не описывают (плато и дно оврага в одном тайле, а блок 2 плоский). Верхняя поверхность детали
+// местами прозрачна («крышка», под ней в игре земля — так на карте ui/map). Поэтому: клетка земли в
+// пределах CLIP от верха детали остаётся как есть, а дальше (выше или ниже) ставится ровно под верх
+// детали: выше — закрыла бы склон оврага, ниже — в прозрачной крышке была бы сквозная дыра.
+// Верх деталей — один ортографический рендер глубины, пиксель = клетка 0.5.
+const CLIP = 1.5;
+let levelTop = null;   // { x0, y0, w, h, z: Float32Array (NaN — детали нет) }
+function computeLevelTop() {
+  const em = S.tiles.filter(t => t.empty); if (!em.length) return null;
+  const x0 = Math.min(...em.map(t => t.x)) * 16, y0 = Math.min(...em.map(t => t.y)) * 16;
+  const x1 = (Math.max(...em.map(t => t.x)) + 1) * 16, y1 = (Math.max(...em.map(t => t.y)) + 1) * 16, w = (x1 - x0) * 2, h = (y1 - y0) * 2;
+  const top = Math.max(...S.levels.map(l => l.wb[5])) + 1, range = top - Math.min(...S.levels.map(l => l.wb[2])) + 2;
+  const cam = new THREE.OrthographicCamera(x0, x1, y1, y0, 0.5, range); cam.position.set(0, 0, top); cam.up.set(0, 1, 0); cam.lookAt(0, 0, top - 1);
+  const tmp = new THREE.Scene(), parent = groups.levels.parent; tmp.add(groups.levels);
+  tmp.overrideMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+  const rt = new THREE.WebGLRenderTarget(w, h), px = new Uint8Array(w * h * 4), cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+  renderer.setClearColor(0xffffff, 1); renderer.setRenderTarget(rt); renderer.render(tmp, cam); renderer.readRenderTargetPixels(rt, 0, 0, w, h, px);
+  renderer.setRenderTarget(null); renderer.setClearColor(cc, ca); rt.dispose(); parent.add(groups.levels);
+  const z = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {   // распаковка RGBADepthPacking three.js: старший разряд — в альфе
+    const d = 255 / 256 * (px[i * 4] / 255 / 16777216 + px[i * 4 + 1] / 255 / 65536 + px[i * 4 + 2] / 255 / 256 + px[i * 4 + 3] / 255);
+    z[i] = d > 0.999 ? NaN : top - (0.5 + d * (range - 0.5));
+  }
+  return { x0, y0, w, h, z };   // строка 0 — юг (y0): readRenderTargetPixels отдаёт снизу вверх
+}
+// Снимок верха ВСЕХ деталей уровня для шейдера земли (см. patchClip). Прозрачные вырезы («крышка») пропускаются
+// альфа-тестом по текстуре, как в основном рендере; текстуры DDS грузятся асинхронно — ждём их.
+let clipDirty = true, clipRT = null, clipFix = null;
+// Овраг сверху — кольцо деталей (стены), внутри кольца пол из клеток земли. Клетки пола у стены бывают на высоте
+// плато (блок 4 грубый), и после отсечения шейдером под стеной остаётся дыра. Поэтому клетки ВНУТРИ кольца
+// (не достижимые заливкой от края снимка по пикселям без деталей) на расстоянии до CLIP_FILL от ближайшей детали
+// опускаются на высоту этой детали, если стоят выше неё больше чем на CLIP_THR. Поле: z — высота или NaN.
+const CLIP_FILL = 8;
+function buildClipFix(px, w, h, x0, y0, res) {
+  const cov = new Uint8Array(w * h), out = new Uint8Array(w * h), z = new Float32Array(w * h).fill(NaN), nz = new Float32Array(w * h).fill(NaN);
+  for (let i = 0; i < w * h; i++) cov[i] = px[i * 4] > 0.5 ? 1 : 0;
+  let q = [];   // заливка «снаружи» от границы снимка
+  for (let i = 0; i < w * h; i++) { const c = i % w, r = (i / w) | 0; if ((c === 0 || r === 0 || c === w - 1 || r === h - 1) && !cov[i]) { out[i] = 1; q.push(i); } }
+  const nb = i => { const c = i % w, r = (i / w) | 0, a = []; if (c > 0) a.push(i - 1); if (c < w - 1) a.push(i + 1); if (r > 0) a.push(i - w); if (r < h - 1) a.push(i + w); return a; };
+  for (let k = 0; k < q.length; k++) for (const j of nb(q[k])) if (!cov[j] && !out[j]) { out[j] = 1; q.push(j); }
+  // ближайшая деталь для внутренних пикселей: послойный обход от деталей на CLIP_FILL·res пикселей
+  q = []; for (let i = 0; i < w * h; i++) if (cov[i]) { nz[i] = px[i * 4] - 1000; q.push(i); }
+  const dist = new Int16Array(w * h), lim = Math.ceil(CLIP_FILL * res);
+  for (let k = 0; k < q.length; k++) { const i = q[k]; if (dist[i] >= lim) continue;
+    for (const j of nb(i)) if (!cov[j] && !out[j] && Number.isNaN(nz[j])) { nz[j] = nz[i]; dist[j] = dist[i] + 1; z[j] = nz[i]; q.push(j); } }
+  return { x0, y0, res, w, h, z };
+}
+async function computeClipTop() {
+  clipDirty = false;
+  if (!S.levels.length) return;
+  const meshes = []; groups.levels.traverse(m => { if (m.isMesh) meshes.push(m); });
+  for (let i = 0; i < 50 && meshes.some(m => m.material.map && !m.material.map.mipmaps?.length && !m.material.map.image?.width); i++) await new Promise(r => setTimeout(r, 100));
+  const x0 = Math.floor(Math.min(...S.levels.map(l => l.wb[0]))) - 1, y0 = Math.floor(Math.min(...S.levels.map(l => l.wb[1]))) - 1;
+  const x1 = Math.ceil(Math.max(...S.levels.map(l => l.wb[3]))) + 1, y1 = Math.ceil(Math.max(...S.levels.map(l => l.wb[4]))) + 1;
+  const res = Math.min(CLIP_RES, Math.min(renderer.capabilities.maxTextureSize, 4096) / Math.max(x1 - x0, y1 - y0));
+  const w = Math.ceil((x1 - x0) * res), h = Math.ceil((y1 - y0) * res);
+  const top = Math.max(...S.levels.map(l => l.wb[5])) + 1, range = top - Math.min(...S.levels.map(l => l.wb[2])) + 2;
+  const cam = new THREE.OrthographicCamera(x0, x1, y1, y0, 0.5, range); cam.position.set(0, 0, top); cam.up.set(0, 1, 0); cam.lookAt(0, 0, top - 1);
+  const dm = new Map(), keep = meshes.map(m => m.material);
+  meshes.forEach(m => {
+    const src = m.material; let d = dm.get(src);
+    if (!d) dm.set(src, d = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { map: { value: src.map }, uAlpha: { value: src.map ? src.alphaTest : 0 } },
+      vertexShader: 'varying vec2 vUv; varying float vZ; void main() { vUv = uv; vec4 wp = modelMatrix * vec4(position, 1.0); vZ = wp.z; gl_Position = projectionMatrix * viewMatrix * wp; }',
+      fragmentShader: 'uniform sampler2D map; uniform float uAlpha; varying vec2 vUv; varying float vZ; void main() { if (uAlpha > 0.0 && texture2D(map, vUv).a < uAlpha) discard; gl_FragColor = vec4(vZ + 1000.0, 0.0, 0.0, 1.0); }' }));
+    m.material = d;
+  });
+  const tmp = new THREE.Scene(), parent = groups.levels.parent; tmp.add(groups.levels);
+  const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha(), sm = renderer.shadowMap.enabled;
+  renderer.shadowMap.enabled = false; renderer.setClearColor(0x000000, 0); renderer.setRenderTarget(rt); renderer.render(tmp, cam);
+  renderer.setRenderTarget(null); renderer.setClearColor(cc, ca); renderer.shadowMap.enabled = sm; parent.add(groups.levels);
+  meshes.forEach((m, i) => { m.material = keep[i]; }); dm.forEach(d => d.dispose());
+  clipRT?.dispose(); clipRT = rt;
+  clipU.tClipTop.value = rt.texture; clipU.uClipRect.value.set(x0, y0, x1 - x0, y1 - y0);
+  const px = new Float32Array(w * h * 4); renderer.readRenderTargetPixels(rt, 0, 0, w, h, px);
+  clipFix = buildClipFix(px, w, h, x0, y0, w / (x1 - x0));
+}
+async function setClip(on) {
+  clipOn = !!on; document.getElementById('cClip').checked = clipOn;
+  if (clipOn && clipDirty) await computeClipTop();
+  clipU.uClipOn.value = clipOn ? 1 : 0; buildTiles(cutNow);
+}
+// клетка (r, c) тайла с высотой низа zc: null — рисовать как есть, число — плоско на этой высоте
+function cellFloor(t, r, c, zc) {
+  if (clipOn) {   // режим «край по деталям»: только заполнение щелей внутри оврага (clipFix), остальное режет шейдер
+    if (!clipFix) return null;
+    const F = clipFix, i = Math.floor((t.y * 16 + (r + 0.5) * 0.5 - F.y0) * F.res) * F.w + Math.floor((t.x * 16 + (c + 0.5) * 0.5 - F.x0) * F.res), f = F.z[i];
+    return f === f && zc - f > CLIP_THR ? f - 0.05 : null;
+  }
+  if (!t.empty || !levelTop) return null;
+  const L = levelTop, i = (t.y * 32 + r - L.y0 * 2) * L.w + (t.x * 32 + c - L.x0 * 2), lt = L.z[i];
+  // NaN — детали над клеткой нет. Далеко ниже верха детали — тоже под верх: иначе под углом взгляд
+  // проходит сквозь прозрачную крышку и уходит в пустоту за краем тайла
+  return !(lt === lt) || Math.abs(zc - lt) < CLIP ? null : lt - 0.05;
+}
+let cutNow = null;
+// поклеточные высоты блока 4 (hex-строка t.cells, знаковый байт × 0.5) — разбираются один раз
+const cellsOf = t => t._cells ||= Float32Array.from({ length: 1024 }, (_, i) => { const v = parseInt(t.cells.substr(1 + i * 2, 2), 16); return (v > 127 ? v - 256 : v) * 0.5; });
+function buildTiles(cellMax) {
+  cutNow = cellMax;
+  for (const m of groups.tiles.children) m.geometry.dispose();   // срез перестраивает ландшафт часто (геогессер)
+  groups.tiles.clear();
+  for (const t of S.tiles) {
+    if (!t.h.length) continue;
+    const h = t.h, cells = t.cells ? cellsOf(t) : null, dz = t.dz || 0;   // dz — сдвиг пустого тайла (см. export.pl)
+    const pos = new Float32Array(1024 * 12), uv = new Float32Array(1024 * 8), idx = new Uint32Array(1024 * 6);
+    let nq = 0;
+    for (let r = 0; r < 32; r++) for (let c = 0; c < 32; c++) {
+      const i0 = r * 33 + c, h0 = h[i0], h1 = h[i0 + 1], h2 = h[i0 + 33], h3 = h[i0 + 34];
+      if (h0 === null || h1 === null || h2 === null || h3 === null) continue;
+      const base = (cells ? cells[r * 32 + c] : 0) + dz, low = Math.min(h0, h1, h2, h3) + base;
+      const fl = cellFloor(t, r, c, low);
+      // срез — по абсолютной высоте клетки (блок 2 + блок 4): добавка блока 4 бывает +8.5 и у пола глубоко внизу
+      if (cells && cellMax !== null && (fl ?? low) > cellMax) continue;
+      const hs = [h0, h1, h2, h3], v0 = nq * 4;
+      for (let k = 0; k < 4; k++) {
+        const x = t.x * 16 + (c + (k & 1)) * 0.5, y = t.y * 16 + (r + (k >> 1)) * 0.5, j = v0 + k;
+        pos[j * 3] = x; pos[j * 3 + 1] = y; pos[j * 3 + 2] = fl ?? hs[k] + base; uv[j * 2] = x / 8; uv[j * 2 + 1] = y / 8;
+      }
+      idx.set([v0, v0 + 1, v0 + 3, v0, v0 + 3, v0 + 2], nq * 6); nq++;
+    }
+    if (!nq) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, nq * 12), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv.subarray(0, nq * 8), 2));
+    g.setIndex(new THREE.BufferAttribute(idx.subarray(0, nq * 6), 1)); g.computeVertexNormals();
+    const tm = new THREE.Mesh(g, terrainMaterial(t)); tm.receiveShadow = true; groups.tiles.add(tm);
+  }
+  if (HD) HD.upgradeScene(groups.tiles);
+}
+// стены: поворот кратен 90°, затем сдвиг так, чтобы габариты совпали с мировыми
+async function placeLevels(sign) {
+  groups.levels.clear();
+  for (const l of S.levels) {
+    const parts = geoms[l.mesh] || await meshGroup(l.mesh); const o = new THREE.Group(); o.userData.mesh = l.mesh;
+    for (const pt of parts) o.add(new THREE.Mesh(pt.g, material(pt.tex, false, true)));
+    o.rotation.z = sign * l.rot * Math.PI / 2; o.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(o);
+    o.position.set(l.wb[0] - bb.min.x, l.wb[1] - bb.min.y, l.wb[2] - bb.min.z);
+    groups.levels.add(o);
+  }
+  // ландшафт пустых тайлов подгоняется под верх деталей, а тот зависит от их поворота — поэтому ландшафт
+  // строится после деталей (раньше строился дважды: до и после)
+  scene.updateMatrixWorld(true); levelTop = computeLevelTop(); mark('levels'); clipDirty = true; buildTiles(cutNow);
+  if (clipOn) { await computeClipTop(); buildTiles(cutNow); }
+}
+await placeLevels(1); mark('tiles');
+for (const ob of S.objs) {
+  const parts = geoms[ob.mesh] || await meshGroup(ob.mesh); const o = new THREE.Group(); o.userData.mesh = ob.mesh;
+  for (const pt of parts) {
+    const m = new THREE.Mesh(pt.g, material(ob.tex?.[pt.mat] || pt.tex));
+    // матрица части составной модели (models.strg, core): перенос в элементах 12..14, как у fromArray
+    if (ob.m) { m.matrixAutoUpdate = false; m.matrix.fromArray(ob.m); }
+    o.add(m);
+  }
+  o.position.set(...ob.p); o.scale.setScalar(ob.s);
+  o.rotation.set(ob.r[2], ob.r[1], ob.r[0], 'ZYX');
+  groups.objs.add(o);
+}
+// габариты по тайлам и объектам (Box3.setFromObject ломается о NaN-высоты)
+const box = new THREE.Box3();
+for (const t of S.tiles) { box.expandByPoint(new THREE.Vector3(t.x * 16, t.y * 16, 0)); box.expandByPoint(new THREE.Vector3(t.x * 16 + 16, t.y * 16 + 16, 0)); }
+for (const o of S.objs) box.expandByPoint(new THREE.Vector3(...o.p));
+for (const l of S.levels) { box.expandByPoint(new THREE.Vector3(l.wb[0], l.wb[1], l.wb[2])); box.expandByPoint(new THREE.Vector3(l.wb[3], l.wb[4], l.wb[5])); }
+const c = box.getCenter(new THREE.Vector3()); const sz = box.getSize(new THREE.Vector3());
+function top() { controls.target.copy(c); camera.position.set(c.x, c.y - 1, c.z + Math.max(sz.x, sz.y) * 0.9); controls.update(); }
+top();
+mark('objs');
+document.getElementById('stat').textContent = `тайлов ${S.tiles.length}, деталей ${S.levels.length}, объектов ${S.objs.length}`;
+document.title = `${S.name || loc} — RQ Location Viewer`;for (const [id, k] of [['cTiles', 'tiles'], ['cLevels', 'levels'], ['cObjs', 'objs']])
+  document.getElementById(id).onchange = e => groups[k].visible = e.target.checked;
+document.getElementById('cFlipV').onchange = e => { for (const parts of Object.values(geoms)) for (const pt of parts) {
+  const a = pt.g.attributes.uv; for (let i = 0; i < a.count; i++) a.setY(i, e.target.checked ? 1 - pt.uv0[i * 2 + 1] : pt.uv0[i * 2 + 1]); a.needsUpdate = true; } };
+document.getElementById('cClip').onchange = e => setClip(e.target.checked);
+document.getElementById('cRotNeg').onchange = e => placeLevels(e.target.checked ? -1 : 1);
+document.getElementById('bTop').onclick = top;
+
+// небо: купол ±12 из general.skymesh, без света и тумана, всегда вокруг камеры
+const sky = new THREE.Group(); sky.visible = !!E.sky; scene.add(sky);
+if (E.sky) for (const pt of await meshGroup(E.sky)) {
+  const m = new THREE.Mesh(pt.g, new THREE.MeshBasicMaterial({ map: pt.tex ? texture(pt.tex) : null, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+  m.renderOrder = -1; sky.add(m);
+}
+sky.scale.setScalar(60);
+
+// высота земли в точке по данным тайлов (блок 2 + поклеточная высота блока 4), без геометрии
+const tileAt = new Map(S.tiles.map(t => [t.x + ',' + t.y, t]));
+function groundZ(x, y) {
+  const t = tileAt.get(Math.floor(x / 16) + ',' + Math.floor(y / 16)); if (!t || !t.h.length) return null;
+  const fx = (x - t.x * 16) / 0.5, fy = (y - t.y * 16) / 0.5, c = Math.min(31, Math.floor(fx)), r = Math.min(31, Math.floor(fy));
+  const u = fx - c, v = fy - r, h = (rr, cc) => t.h[rr * 33 + cc] ?? 0;
+  let z = (h(r, c) * (1 - u) + h(r, c + 1) * u) * (1 - v) + (h(r + 1, c) * (1 - u) + h(r + 1, c + 1) * u) * v;
+  if (t.cells) { let b = parseInt(t.cells.substr(1 + (r * 32 + c) * 2, 2), 16); z += (b > 127 ? b - 256 : b) * 0.5; }
+  z += t.dz || 0;
+  const fl = cellFloor(t, r, c, z - 0.5); if (fl !== null) return fl;   // клетка, опущенная под верх детали
+  return z;
+}
+
+// вода: water.quads — прямоугольники q = [x0, y0, x1, y1] на уровне l. Цвет — смесь D/C пресета,
+// отражение — кубическая env-карта пресета, рябь — карта искажения distor (сдвигается во времени),
+// пена — текстура пены вдоль берега (берег — где земля по данным тайлов выше уровня воды)
+const water = new THREE.Group(); scene.add(water);
+const fx = E.fx || {}, cubeCache = {};
+const distor = fx.distor ? new THREE.TextureLoader().load(ver(fx.distor)) : null;
+// отражение воды — кубокарта DDS как есть: three.js сам грузит 6 граней как куб, вид подобран под это
+// (в отличие от mesh-текстур, где такая кубокарта роняет отрисовку — см. cubeAs2D)
+if (distor) { distor.wrapS = distor.wrapT = THREE.RepeatWrapping; distor.repeat.set(0.15, 0.15); }
+for (const w of E.water || []) {
+  const [x0, y0, x1, y1] = w.q; if (!(x1 > x0 && y1 > y0)) continue;
+  const env = w.env ? (cubeCache[w.env] ||= dds.load(ver(w.env))) : null;
+  const deep = srgb(w.deep, [0.05, 0.2, 0.25]), shallow = srgb(w.shallow, [0.6, 0.8, 0.8]).multiplyScalar(0.35);
+  // цвет и прозрачность по глубине (сетка ~1.5 единицы, глубина — по данным тайлов): у берега
+  // мелководье с прозрачностью пресета (поле 4, бывает 0.2), к глубине 3 — цвет глубины и почти
+  // непрозрачно. С постоянной прозрачностью светлые мелкие пруды выглядели висящей плёнкой (Кваник)
+  const a0 = Math.max(0.3, w.alpha ?? 0.5), nx = Math.min(200, Math.ceil((x1 - x0) / 1.5)), ny = Math.min(200, Math.ceil((y1 - y0) / 1.5));
+  const wg = new THREE.PlaneGeometry(x1 - x0, y1 - y0, nx, ny), wp = wg.attributes.position, wc = new Float32Array(wp.count * 4), tmp = new THREE.Color();
+  for (let i = 0; i < wp.count; i++) {
+    const g = groundZ((x0 + x1) / 2 + wp.getX(i), (y0 + y1) / 2 + wp.getY(i)), d = g === null ? 3 : w.l - g, t = THREE.MathUtils.smoothstep(d, 0, 3);
+    // у берега 30% мелководья (больше — розовые/белые полосы), в глубине чистый D
+    tmp.copy(deep).lerp(shallow, 0.3 * (1 - t)); wc.set([tmp.r, tmp.g, tmp.b, d <= 0 ? 0 : a0 + (0.92 - a0) * t], i * 4);
+  }
+  wg.setAttribute('color', new THREE.BufferAttribute(wc, 4));
+  const mat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x8899aa, shininess: 120,
+    envMap: env, reflectivity: 0.15, combine: THREE.MixOperation, normalMap: distor, normalScale: new THREE.Vector2(0.35, 0.35),
+    transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const m = new THREE.Mesh(wg, mat);
+  m.position.set((x0 + x1) / 2, (y0 + y1) / 2, w.l); m.renderOrder = 1; water.add(m);
+  // маска пены, 2 текселя на единицу: полоса ~1.5 единицы вдоль берега. По глубине не считаем —
+  // пруды по данным бывают по колено, и порог по глубине заливает пеной весь водоём
+  if (w.foam) {
+    const W = Math.min(512, Math.ceil((x1 - x0) * 2)), H = Math.min(512, Math.ceil((y1 - y0) * 2)), a = new Uint8Array(W * H * 4);
+    // «сухие» точки (земля выше воды), затем пена — в полосе до R текселей от ближайшей сухой точки
+    const dry = new Uint8Array(W * H), R = 3;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const g = groundZ(x0 + (i + 0.5) / W * (x1 - x0), y0 + (j + 0.5) / H * (y1 - y0));
+      dry[j * W + i] = g !== null && g > w.l ? 1 : 0;
+    }
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const k = (j * W + i) * 4;   // alphaMap берёт прозрачность из ЗЕЛЁНОГО канала — пишем во все
+      if (dry[j * W + i]) continue;
+      let best = R + 1;
+      for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) {
+        const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= W || jj >= H || !dry[jj * W + ii]) continue;
+        best = Math.min(best, Math.hypot(di, dj));
+      }
+      a[k] = a[k + 1] = a[k + 2] = a[k + 3] = best > R ? 0 : (1 - best / (R + 1)) * 255;
+    }
+    const mask = new THREE.DataTexture(a, W, H); mask.magFilter = mask.minFilter = THREE.LinearFilter; mask.needsUpdate = true;
+    const ft = new THREE.TextureLoader().load(ver(w.foam));   // своя на водоём: у каждого своя плитка
+    ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.colorSpace = THREE.SRGBColorSpace;
+    // у alphaMap свой перенос UV (маска 0..1 на весь водоём), у карты пены — свой (плитка 6 единиц)
+    const fm = new THREE.MeshBasicMaterial({ map: ft, alphaMap: mask, transparent: true, depthWrite: false, opacity: 0.55 });
+    ft.repeat.set((x1 - x0) / 6, (y1 - y0) / 6);
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), fm); f.position.copy(m.position); f.position.z += 0.02; f.renderOrder = 2; water.add(f);
+  }
+}
+const clock = new THREE.Clock();
+function animateWater() { if (distor) { const t = clock.getElapsedTime(); distor.offset.set(t * 0.012, t * 0.007); } }
+document.getElementById('cLit').onchange = e => applyLighting(e.target.checked);
+document.getElementById('cOmni').onchange = e => { omniOn = e.target.checked; };
+document.getElementById('cFog').onchange = e => applyFog(e.target.checked);
+document.getElementById('cSky').onchange = e => { sky.visible = e.target.checked && !!E.sky; applyFog(document.getElementById('cFog').checked); };
+document.getElementById('cWater').onchange = e => { water.visible = e.target.checked; };
+
+// огонь: анимированный спрайт (атлас 3×3 fire_anim) на верхушке объектов-источников огня
+// (факелы, свечи, костры, жаровни — по имени меша). Точечные источники для этого не годятся:
+// многие из них — просто подсветка в воздухе. Настоящие описания эффектов не разобраны.
+const fires = new THREE.Group(); scene.add(fires);
+const fireTex = [];
+const FIRE = [[/candle/i, 0.45], [/campfire|bonfire|brazier|fireplace|fire_?pit/i, 2.2], [/torch|lamp|lantern|fire/i, 1.1]];
+if (fx.fire) {
+  // три копии атласа с разной фазой анимации (CompressedTexture до загрузки не клонируется — грузим трижды)
+  for (let k = 0; k < 3; k++) { const t = dds.load(ver(fx.fire)); t.repeat.set(1 / 3, 1 / 3); t.colorSpace = THREE.SRGBColorSpace; fireTex.push(t); }
+  scene.updateMatrixWorld(true);
+  for (const o of groups.objs.children) {
+    const rule = FIRE.find(([re]) => re.test(o.userData.mesh || '')); if (!rule) continue;
+    const bb = new THREE.Box3().setFromObject(o), c = bb.getCenter(new THREE.Vector3()), size = rule[1];
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: fireTex[fires.children.length % 3], blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    s.position.set(c.x, c.y, bb.max.z + size * 0.25); s.scale.setScalar(size); fires.add(s);
+  }
+}
+function animateFire() {
+  const t = clock.getElapsedTime();
+  fireTex.forEach((tx, k) => { const f = Math.floor(t * 12 + k * 3) % 9; tx.offset.set((f % 3) / 3, 1 - (Math.floor(f / 3) + 1) / 3); });
+}
+
+// NPC: точки из logic.strg, высота — луч сверху вниз по земле, деталям уровня и объектам
+// (чтобы стоять на мостовой/помосте, а не под ними); поворота в данных нет — смотрят на юг (−y)
+const npcs = new THREE.Group(); scene.add(npcs);
+{
+  const rc = new THREE.Raycaster(), down = new THREE.Vector3(0, 0, -1);
+  const targets = [groups.tiles, groups.levels, groups.objs]; scene.updateMatrixWorld(true);
+  for (const n of S.npcs || []) {
+    const g0 = groundZ(n.x, n.y) ?? 0;
+    rc.set(new THREE.Vector3(n.x, n.y, g0 + 4), down); rc.far = 12;
+    const hit = rc.intersectObjects(targets, true)[0];
+    const o = new THREE.Group(); o.userData = { mesh: 'npc', npc: n.name };
+    for (const p of n.parts) for (const pt of await meshGroup(p.mesh)) {
+      const m = new THREE.Mesh(pt.g, material(p.tex?.[pt.mat] || pt.tex)); if (p.m) { m.matrixAutoUpdate = false; m.matrix.fromArray(p.m); } o.add(m);
+    }
+    o.position.set(n.x, n.y, hit ? hit.point.z : g0); o.rotation.z = Math.PI; npcs.add(o);
+  }
+}
+document.getElementById('cNpc').onchange = e => { npcs.visible = e.target.checked; };
+document.getElementById('cNpc').disabled = !(S.npcs || []).length;
+
+// тени от солнца: карта теней 4096² в квадрате ±70 вокруг точки обзора, сдвигается за камерой
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 400 }); sun.shadow.camera.updateProjectionMatrix();
+for (const k of ['levels', 'objs']) groups[k].traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } });
+npcs.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
+groups.tiles.traverse(m => { if (m.isMesh) m.receiveShadow = true; });
+const sunDir = new THREE.Vector3(...(L.dir || [0.4, 0.3, 1])).normalize();
+function followSun() {
+  sun.target.position.copy(controls.target);
+  sun.position.copy(controls.target).addScaledVector(document.getElementById('cLit').checked ? sunDir : new THREE.Vector3(0.4, 0.3, 1).normalize(), 200);
+}
+document.getElementById('cShadow').onchange = e => { sun.castShadow = e.target.checked; };
+document.getElementById('cSky').disabled = !E.sky; document.getElementById('cWater').disabled = !(E.water || []).length;
+document.getElementById('iCut').onchange = e => buildTiles(e.target.value === '' ? null : +e.target.value);
+// «случайный вид»: точка на полу у случайного объекта, взгляд по горизонтали
+document.getElementById('bRand').onclick = () => {
+  const ob = S.objs[Math.floor(Math.random() * S.objs.length)]; const a = Math.random() * Math.PI * 2;
+  camera.position.set(ob.p[0] + Math.cos(a) * 4, ob.p[1] + Math.sin(a) * 4, ob.p[2] + 2);
+  controls.target.set(ob.p[0], ob.p[1], ob.p[2] + 1); controls.update();
+};
+// ---- для геогессера (geo.html открывает вьюер во фрейме с ?geo) ----
+// вид строго сверху на прямоугольник мира [x0,x1]×[y0,y1] в картинку w×h: яркость 0..255, строка 0 — север (max y)
+// depth: вместо цвета — высота (светлее = выше, zr = [zmin, zmax]), вода и объекты не рисуются
+function topView(x0, y0, x1, y1, w, h, depth = null) {
+  const cam = new THREE.OrthographicCamera(x0, x1, y1, y0, 1, 4000); cam.position.set(0, 0, 2000); cam.up.set(0, 1, 0); cam.lookAt(0, 0, 0);
+  if (depth) { cam.position.z = depth[1] + 1; cam.near = 0.5; cam.far = depth[1] - depth[0] + 1; cam.updateProjectionMatrix(); }
+  const rt = new THREE.WebGLRenderTarget(w, h), px = new Uint8Array(w * h * 4);
+  const keep = [scene.fog, sky.visible, npcs.visible, fires.visible, water.visible, groups.objs.visible, scene.overrideMaterial, scene.background];
+  scene.fog = null; sky.visible = npcs.visible = fires.visible = false;
+  if (depth) { water.visible = groups.objs.visible = false; scene.overrideMaterial = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); scene.background = new THREE.Color(0); }
+  sun.target.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0); sun.position.copy(sun.target.position).addScaledVector(sunDir, 200);
+  renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, w, h, px); renderer.setRenderTarget(null); rt.dispose();
+  [scene.fog, sky.visible, npcs.visible, fires.visible, water.visible, groups.objs.visible, scene.overrideMaterial, scene.background] = keep;
+  const g = new Uint8Array(w * h);
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const k = ((h - 1 - r) * w + c) * 4; g[r * w + c] = (px[k] * 3 + px[k + 1] * 5 + px[k + 2] * 2) / 10; }
+  return g;
+}
+// высота «пола» в точке: луч сверху по земле, деталям уровня и объектам (как у NPC); null — пусто
+const rcDown = new THREE.Raycaster(), vDown = new THREE.Vector3(0, 0, -1);
+function floorZ(x, y, from = 6) {
+  // тайл без ландшафта (его место заняла деталь уровня) — ищем пол лучом с высоты 40
+  const g0 = groundZ(x, y);
+  rcDown.set(new THREE.Vector3(x, y, g0 === null ? 40 : g0 + from), vDown); rcDown.far = g0 === null ? 80 : from + 8;
+  // с высоты 40 объекты не берём — первым попадётся ствол или лиана
+  const hit = rcDown.intersectObjects(g0 === null ? [groups.tiles, groups.levels] : [groups.tiles, groups.levels, groups.objs], true)[0];
+  return hit ? hit.point.z : g0;
+}
+// камера «как в игре»: сверху под углом на точку, азимут — первый из перебора, где обзор не загорожен
+const rcView = new THREE.Raycaster();
+function lookAtSpot(x, y, z, az0 = Math.random() * Math.PI * 2, dist = 22, elev = 0.95) {
+  const t = new THREE.Vector3(x, y, z + 1.2); let best = null;
+  for (let k = 0; k < 12; k++) {
+    const az = az0 + k * Math.PI / 6, dir = new THREE.Vector3(Math.cos(az) * Math.cos(elev), Math.sin(az) * Math.cos(elev), Math.sin(elev));
+    rcView.set(t, dir); rcView.far = dist;
+    // объекты не мешают — заслоняющие становятся полупрозрачными (updateFade)
+    const hit = rcView.intersectObjects([groups.tiles, groups.levels], true)[0];
+    const free = hit ? hit.distance : dist;
+    if (!best || free > best.free + 0.5) best = { dir, free };
+    if (free >= dist) break;
+  }
+  controls.target.copy(t); camera.position.copy(t).addScaledVector(best.dir, Math.max(6, Math.min(dist, best.free - 0.5))); controls.update();
+  return best.free >= dist;
+}
+// заслоняющие объекты: всё, что пересекает лучи от камеры к точке обзора (к ногам, центру, голове),
+// рисуется полупрозрачным — в игре так же, иначе в Кванике стволы высотой 19 и лианы между ними
+// закрывают весь вид. Материалы общие, поэтому у объекта временно подменяются на прозрачные копии.
+let fadeOn = true, fadeKey = ''; const faded = new Set(), fadeMats = new Map(), rcFade = new THREE.Raycaster();
+function fadeMat(m) { let f = fadeMats.get(m); if (!f) { f = m.clone(); Object.assign(f, { transparent: true, opacity: 0.25, depthWrite: false }); fadeMats.set(m, f); } return f; }
+function updateFade() {
+  const t = controls.target, c = camera.position, key = fadeOn + [c.x, c.y, c.z, t.x, t.y, t.z].map(v => v.toFixed(1)).join(',');
+  if (key === fadeKey) return; fadeKey = key;
+  const now = new Set();
+  if (fadeOn) for (const dz of [-1, 0, 1]) {
+    const p = t.clone(); p.z += dz; const dir = p.sub(c), len = dir.length(); rcFade.set(c, dir.normalize()); rcFade.far = Math.max(0, len - 0.5);
+    for (const h of rcFade.intersectObjects(groups.objs.children, true)) { let o = h.object; while (o.parent !== groups.objs) o = o.parent; now.add(o); }
+  }
+  for (const o of faded) if (!now.has(o)) { o.traverse(m => { if (m.isMesh && m.userData.mat0) { m.material = m.userData.mat0; delete m.userData.mat0; } }); faded.delete(o); }
+  for (const o of now) if (!faded.has(o)) { o.traverse(m => { if (m.isMesh && !m.userData.mat0) { m.userData.mat0 = m.material; m.material = fadeMat(m.material); } }); faded.add(o); }
+}
+document.getElementById('cFade').onchange = e => { fadeOn = e.target.checked; };
+const GEO = new URLSearchParams(location.search).has('geo');
+if (GEO) {
+  document.getElementById('hud').style.display = 'none';
+  camera.fov = 45; camera.updateProjectionMatrix();
+  ambient.intensity *= 1.6;   // в игре подземелья светлее, чем выходит у нас по данным .loc2 — чтобы было что разглядывать
+  Object.assign(controls, { enablePan: false, minDistance: 5, maxDistance: 26, maxPolarAngle: 1.2 });   // ~21° над горизонтом: ниже камера уходит в землю
+}
+// вне геогессера — навигация «как на карте»: пан по земле (ПКМ / Shift+ЛКМ), WASD/стрелки, двойной клик — перелёт к точке
+const WALK = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyD: [1, 0], ArrowRight: [1, 0], KeyA: [-1, 0], ArrowLeft: [-1, 0] };
+const walkKeys = new Set(); let walkShift = false, fly = null, snapKey = '', snapZ = null, dragging = false, navT = performance.now();
+if (!GEO) {
+  controls.screenSpacePanning = false;
+  controls.addEventListener('start', () => { dragging = true; }); controls.addEventListener('end', () => { dragging = false; });
+  const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable;
+  addEventListener('keydown', e => {
+    walkShift = e.shiftKey;
+    if (e.ctrlKey || e.metaKey || e.altKey || typing(e) || !WALK[e.code]) return;
+    walkKeys.add(e.code); fly = null; if (e.code.startsWith('Arrow')) e.preventDefault();
+  });
+  addEventListener('keyup', e => { walkShift = e.shiftKey; walkKeys.delete(e.code); });
+  addEventListener('blur', () => walkKeys.clear());
+  const rcDbl = new THREE.Raycaster(), cv = renderer.domElement;
+  cv.addEventListener('dblclick', e => {
+    const r = cv.getBoundingClientRect(); rcDbl.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height * 2 - 1)), camera);
+    const hit = rcDbl.intersectObjects([groups.tiles, groups.levels, groups.objs], true)[0]; if (!hit) return;
+    const off = camera.position.clone().sub(controls.target), len = off.length(); if (len > 60) off.multiplyScalar(40 / len);
+    fly = { k: 0, t0: controls.target.clone(), o0: camera.position.clone().sub(controls.target), t1: hit.point.clone(), o1: off };
+  });
+}
+// шаг навигации после controls.update(): перелёт, WASD, подтяжка цели к земле (камера смещается на тот же dz)
+function navStep() {
+  const now = performance.now(), dt = Math.min(0.1, (now - navT) / 1000); navT = now; if (GEO) return;
+  const t = controls.target, cp = camera.position;
+  if (fly) {
+    fly.k = Math.min(1, fly.k + dt / 0.25); const s = fly.k * fly.k * (3 - 2 * fly.k);
+    t.lerpVectors(fly.t0, fly.t1, s); cp.copy(t).addScaledVector(fly.o0, 1 - s).addScaledVector(fly.o1, s);
+    if (fly.k >= 1) { fly = null; snapKey = t.x.toFixed(2) + ',' + t.y.toFixed(2); snapZ = null; }   // точка попадания уже на поверхности — не подтягиваем
+    return;
+  }
+  if (walkKeys.size) {
+    let fx = t.x - cp.x, fy = t.y - cp.y;
+    if (Math.hypot(fx, fy) < 1e-3) { const u = camera.matrixWorld.elements; fx = u[4]; fy = u[5]; }   // взгляд строго вниз — «вперёд» это верх экрана
+    const fl = Math.hypot(fx, fy) || 1; fx /= fl; fy /= fl;
+    let mx = 0, my = 0; for (const k of walkKeys) { mx += WALK[k][0]; my += WALK[k][1]; }
+    const ml = Math.hypot(mx, my);
+    if (ml) {
+      const v = Math.max(5, cp.distanceTo(t) * 0.8) * (walkShift ? 3 : 1) * dt / ml, dx = (fx * my + fy * mx) * v, dy = (fy * my - fx * mx) * v;
+      t.x += dx; t.y += dy; cp.x += dx; cp.y += dy;
+    }
+  }
+  const key = t.x.toFixed(2) + ',' + t.y.toFixed(2);
+  if (key !== snapKey) { snapKey = key; if (walkKeys.size || dragging) snapZ = groundZ(t.x, t.y) ?? floorZ(t.x, t.y); }   // только пан/WASD: внешние сдвиги цели (обзор, админка) не трогаем
+  if (snapZ !== null && snapZ !== undefined) {
+    const dz = snapZ - t.z; if (Math.abs(dz) < 0.01) snapZ = null;
+    else { const s = dz * Math.min(1, dt * 10); t.z += s; cp.z += s; }
+  }
+}
+window.rq = { THREE, camera, controls, scene, S, groups, top, renderer, sky, water, npcs, fires, sun, groundZ, floorZ, topView, lookAtSpot, applyFog, applyLighting, cutTiles: z => buildTiles(z),
+  setMaskT(v) { maskTransposed = v; buildTiles(null); }, setClip, clipU, get clipRT() { return clipRT; } };
+if (clipOn) { document.getElementById('cClip').checked = true; clipU.uClipOn.value = 1; }
+if (HD) {
+  HD.upgradeScene(scene); hdCtl = HD.makeComposer(renderer, scene, camera);
+  HD.hdPanel(document.getElementById('hud'), hdCtl, Object.keys(hdTex).length);
+  Object.assign(window.rq, { hd: HD, hdCtl });
+}
+mark('scene3d');
+// шейдеры — заранее и параллельно (KHR_parallel_shader_compile), а не на первом кадре
+try { await renderer.compileAsync(scene, camera); } catch (e) { console.warn(e); }
+mark('ready');
+window.rq.timing = timing;
+window.parent?.postMessage({ rq: 'ready', loc, timing }, '*');
+// Исключение внутри setAnimationLoop у three.js останавливает цикл навсегда (экран замирает или
+// остаётся чёрным) — ловим, сообщаем один раз и рисуем дальше
+// вне геогессера туман отодвигается вместе с камерой: иначе вид сверху (z ≈ 450) целиком в тумане
+function fogFollow() {
+  if (GEO || !scene.fog) return;
+  const d = Math.max(0, camera.position.distanceTo(controls.target) - 30), n = (L.fds ?? 0.5) * FOG_NEAR;
+  scene.fog.near = n + d; scene.fog.far = Math.max((L.fde ?? 1) * FOG_FAR, n + 10) + d;
+}
+let frameErr = false, frames = 0;
+renderer.setAnimationLoop(() => {
+  try {
+    controls.update(); navStep(); updateOmni(); updateFade(); followSun(); animateWater(); animateFire(); sky.position.copy(camera.position); fogFollow(); if (hdCtl) hdCtl.composer.render(); else renderer.render(scene, camera);
+    if (++frames === 1) { mark('frame1'); window.parent?.postMessage({ rq: 'frame', loc, timing }, '*'); }
+  } catch (e) { if (!frameErr) { frameErr = true; report(e, 'render'); } }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# Сборка сайта (собирается заново через «Собрать сайт.bat»)
+dist/
+
+# Сгенерированные данные локаций (меши, текстуры, маски) — по ~20 МБ на папку
+rq_render/viewer/[0-9]*/
+
+# Зависимости и локальное окружение
+node_modules/
+.wrangler/
+.dev.vars
+.env*
+__pycache__/
+*.pyc
+
+# Бэкапы и локальные настройки
+*.bak-*
+
+# Боевые секреты (задаются на сервере через wrangler secret bulk)
+server/.prod-secrets.json
+
+# Ассеты игры (не публикуются)
+rq_render/viewer/worldmap/
+rq_render/viewer/review/

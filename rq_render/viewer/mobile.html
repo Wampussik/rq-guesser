@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RQ GeoGuesser</title>
+<!-- Заглушка для телефонов: сюда отправляет проверка в начале geo.html.
+     #hard — устройство не покажет 3D (нет WebGL или DXT-текстур), #soft — маленький сенсорный экран, можно запустить всё равно. -->
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<style>
+  :root {
+    --rq-bg: #F2F7FC; --rq-text: #14243A; --rq-ink: #33445C; --rq-text-2: #4A5B72; --rq-accent: #1A66D6; --rq-border: #D5DEEA;
+    --font: Manrope, 'Segoe UI', system-ui, sans-serif; --font-d: Cormorant, Georgia, serif;
+  }
+  html, body { min-height: 100%; margin: 0; background: var(--rq-bg); font-family: var(--font); color: var(--rq-text); }
+  .bgmap { position: fixed; inset: -24px; background: var(--rq-bg) url(worldmap/A00_2.png) center / cover no-repeat; filter: blur(10px) saturate(.7); }
+  .bgveil { position: fixed; inset: 0; background: rgba(240, 246, 253, .72); }
+  main { position: relative; box-sizing: border-box; min-height: 100vh; min-height: 100dvh; padding: 32px 16px; display: flex; align-items: center; justify-content: center; }
+  .card { box-sizing: border-box; width: 100%; max-width: 440px; padding: 28px 24px; border-radius: 16px; display: flex; flex-direction: column; gap: 16px;
+    background: rgba(255, 255, 255, .92); border: 1px solid rgba(255, 255, 255, .95); box-shadow: 0 24px 64px rgba(16, 40, 80, .18), 0 0 0 1px rgba(16, 40, 80, .06); }
+  .kicker { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--rq-accent); }
+  h1 { margin: 0; font-family: var(--font-d); font-weight: 600; font-size: 48px; line-height: .95; }
+  .pc { width: 56px; height: 56px; border-radius: 14px; background: #E6F0FD; color: var(--rq-accent); display: grid; place-items: center; }
+  h2 { margin: 0; font-size: 20px; line-height: 1.3; }
+  p { margin: 0; font-size: 16px; line-height: 1.5; color: var(--rq-ink); }
+  .soft, .hard { display: none; flex-direction: column; gap: 16px; }
+  #soft:target ~ .card .soft, #hard:target ~ .card .hard { display: flex; }
+  #soft:not(:target) ~ #hard:not(:target) ~ .card .hard { display: flex; }   /* без причины в адресе — как #hard */
+  .try { align-self: flex-start; height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--rq-border); background: #fff; color: var(--rq-accent);
+    display: inline-flex; align-items: center; font: 600 15px/1 var(--font); text-decoration: none; }
+  .note { font-size: 14px; color: var(--rq-text-2); }
+</style>
+</head>
+<body>
+<div class="bgmap" aria-hidden="true"></div><div class="bgveil" aria-hidden="true"></div>
+<main>
+  <span id="soft"></span><span id="hard"></span>
+  <div class="card">
+    <div class="kicker">Фанатский геогессер по Royal Quest</div>
+    <h1>RQ GeoGuesser</h1>
+    <div class="pc" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
+    <h2>Игра пока только для компьютера</h2>
+    <div class="hard">
+      <p>Это устройство не умеет показывать 3D-локации игры: нужен браузер с WebGL и поддержкой текстур формата DXT. Такое есть почти на любом ПК и ноутбуке.</p>
+      <p class="note">Открой этот же адрес в браузере на компьютере.</p>
+    </div>
+    <div class="soft">
+      <p>Интерфейс сделан под большой экран и мышь, а локации весят десятки мегабайт. Удобнее играть на компьютере — открой этот же адрес там.</p>
+      <a id="try" class="try" href="geo.html?pc=1">Всё равно открыть</a>
+    </div>
+  </div>
+</main>
+<script>
+// «Всё равно открыть» сохраняет параметры исходного адреса (приглашение в дуэль и т. п.)
+(function () { var q = new URLSearchParams(location.search); q.set('pc', '1'); document.getElementById('try').href = 'geo.html?' + q.toString(); })();
+</script>
+</body>
+</html>
